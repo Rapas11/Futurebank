@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#071a33">
+  <meta name="robots" content="noindex">
+  <title>Back office · Futurebank</title>
+  <link rel="stylesheet" href="admin.css">
+  <script src="admin.js" defer></script>
+</head>
+<body class="admin-body">
+  <svg class="admin-sprite" width="0" height="0" aria-hidden="true" focusable="false">
+    <symbol id="a-mark" viewBox="0 0 24 24" fill="none">
+      <path d="M12 2.7 20.3 7v10L12 21.3 3.7 17V7L12 2.7Z" fill="currentColor" opacity=".25"/>
+      <path d="M8.2 15.2v-2.9M12 15.2V9.9M15.8 15.2V7.9" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="a-grid" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/>
+      <rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/>
+    </symbol>
+    <symbol id="a-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="9" cy="8" r="3.2"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0"/>
+      <path d="M16 5.2a3 3 0 0 1 0 5.6M17.5 14.6A5.5 5.5 0 0 1 21 20"/>
+    </symbol>
+    <symbol id="a-card" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="2.5" y="5.5" width="19" height="13" rx="2.5"/><path d="M2.5 10h19"/>
+    </symbol>
+    <symbol id="a-list" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+      <path d="M8 6h12M8 12h12M8 18h12"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>
+    </symbol>
+    <symbol id="a-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3 20 6v6c0 4.5-3.4 7.7-8 9-4.6-1.3-8-4.5-8-9V6l8-3Z"/>
+      <path d="m8.8 12 2.2 2.2 4.4-4.4"/>
+    </symbol>
+    <symbol id="a-logout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M9 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H9"/>
+      <path d="M16 8l4 4-4 4M20 12H9"/>
+    </symbol>
+    <symbol id="a-mail" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3" y="5" width="18" height="14" rx="2.5"/>
+      <path d="m3.6 6.5 8.4 6 8.4-6"/>
+    </symbol>
+    <symbol id="a-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3.5 8.5A2.5 2.5 0 0 1 6 6h1.4l1.2-2h6.8l1.2 2H18a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5v-8Z"/>
+      <circle cx="12" cy="12.5" r="3.2"/>
+    </symbol>
+    <symbol id="a-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+      <path d="M12 5v14M5 12h14"/>
+    </symbol>
+    <symbol id="a-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+      <path d="M4 7h16M4 12h16M4 17h16"/>
+    </symbol>
+    <symbol id="a-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+      <path d="M6 6l12 12M18 6 6 18"/>
+    </symbol>
+  </svg>
+
+  <div class="admin-shell">
+    <button class="sidebar-scrim" id="sidebarScrim" aria-label="Close menu" tabindex="-1"></button>
+
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar__brand">
+        <span class="sidebar__mark" aria-hidden="true"><svg class="icon"><use href="#a-mark"/></svg></span>
+        <span class="sidebar__name">Futurebank<small>Back office</small></span>
+      </div>
+
+      <nav class="sidebar__nav" aria-label="Back office">
+        <button class="nav-item is-active" data-view="overview">
+          <svg class="icon"><use href="#a-grid"/></svg><span>Overview</span>
+        </button>
+        <button class="nav-item" data-view="customers">
+          <svg class="icon"><use href="#a-users"/></svg><span>Customers</span>
+        </button>
+        <button class="nav-item" data-view="accounts">
+          <svg class="icon"><use href="#a-card"/></svg><span>Accounts</span>
+        </button>
+        <button class="nav-item" data-view="cards">
+          <svg class="icon"><use href="#a-card"/></svg><span>Cards</span>
+        </button>
+        <button class="nav-item" data-view="transactions">
+          <svg class="icon"><use href="#a-list"/></svg><span>Transactions</span>
+        </button>
+        <button class="nav-item" data-view="wires">
+          <svg class="icon"><use href="#a-list"/></svg><span>Wires</span>
+        </button>
+        <button class="nav-item" data-view="card-requests">
+          <svg class="icon"><use href="#a-card"/></svg><span>Card requests</span>
+        </button>
+        <button class="nav-item" data-view="loans">
+          <svg class="icon"><use href="#a-card"/></svg><span>Loans</span>
+        </button>
+        <button class="nav-item" data-view="deposits">
+          <svg class="icon"><use href="#a-camera"/></svg><span>Deposits</span>
+        </button>
+        <button class="nav-item" data-view="support">
+          <svg class="icon"><use href="#a-mail"/></svg><span>Support</span>
+        </button>
+        <button class="nav-item" data-view="audit">
+          <svg class="icon"><use href="#a-shield"/></svg><span>Audit log</span>
+        </button>
+      </nav>
+
+      <div class="sidebar__foot">
+        <div class="sidebar__who">
+          <span class="admin-avatar" id="sidebarAvatar">MH</span>
+          <span><strong id="sidebarName">Administrator</strong><small>Administrator</small></span>
+        </div>
+        <button class="sidebar__out" id="logoutBtn">
+          <svg class="icon"><use href="#a-logout"/></svg><span>Sign out</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="admin-main">
+      <header class="admin-top">
+        <button class="icon-square menu-btn" id="menuBtn" aria-label="Open menu">
+          <svg class="icon"><use href="#a-menu"/></svg>
+        </button>
+        <div class="admin-top__title">
+          <p class="admin-eyebrow" id="viewEyebrow">Operations</p>
+          <h1 id="viewTitle">Overview</h1>
+        </div>
+        <span class="admin-avatar admin-avatar--top" id="topAvatar">MH</span>
+      </header>
+
+      <main class="admin-content">
+        <section class="view is-active" id="view-overview" aria-labelledby="viewTitle">
+          <div class="stat-grid" id="statGrid"></div>
+
+          <div class="admin-grid">
+            <section class="card">
+              <header class="card__head">
+                <h2>Recent accounts</h2>
+                <button class="text-btn" data-goto="accounts">View all</button>
+              </header>
+              <div id="recentAccounts"></div>
+            </section>
+
+            <section class="card">
+              <header class="card__head">
+                <h2>Admin activity</h2>
+                <button class="text-btn" data-goto="audit">Full log</button>
+              </header>
+              <div class="audit-feed" id="recentAudit"></div>
+            </section>
+          </div>
+        </section>
+
+        <section class="view" id="view-customers">
+          <section class="card">
+            <div class="toolbar">
+              <div class="search-field">
+                <svg class="icon"><use href="#a-users"/></svg>
+                <input id="customerSearch" type="search" placeholder="Search name, email or phone" autocomplete="off">
+              </div>
+              <button class="btn btn--primary" id="newCustomerBtn" data-action="new-customer">
+                <svg class="icon"><use href="#a-plus"/></svg> New customer
+              </button>
+            </div>
+            <div class="table-wrap" id="customersTable"></div>
+          </section>
+        </section>
+
+        <section class="view" id="view-accounts">
+          <section class="card">
+            <div class="toolbar">
+              <div class="search-field">
+                <svg class="icon"><use href="#a-card"/></svg>
+                <input id="accountSearch" type="search" placeholder="Search account number, owner or last 4" autocomplete="off">
+              </div>
+              <select id="accountStatus" aria-label="Filter account status">
+                <option value="">All statuses</option>
+                <option value="active">Active</option>
+                <option value="frozen">Frozen</option>
+                <option value="closed">Closed</option>
+              </select>
+              <button class="btn btn--primary" id="newAccountBtn" data-action="new-account">
+                <svg class="icon"><use href="#a-plus"/></svg> New account
+              </button>
+            </div>
+            <div class="table-wrap" id="accountsTable"></div>
+          </section>
+        </section>
+
+        <section class="view" id="view-cards">
+          <section class="card">
+            <div class="toolbar">
+              <div class="search-field">
+                <svg class="icon"><use href="#a-card"/></svg>
+                <input id="cardSearch" type="search" placeholder="Search cardholder, last 4 or customer" autocomplete="off">
+              </div>
+              <button class="btn btn--primary" id="newCardBtn" data-action="new-card">
+                <svg class="icon"><use href="#a-plus"/></svg> New card
+              </button>
+            </div>
+            <div class="table-wrap" id="cardsTable"></div>
+          </section>
+        </section>
+
+        <section class="view" id="view-transactions">
+          <section class="card">
+            <div class="toolbar">
+              <div class="search-field">
+                <svg class="icon"><use href="#a-list"/></svg>
+                <input id="txnSearch" type="search" placeholder="Search description, sender or recipient" autocomplete="off">
+              </div>
+              <select id="txnStatus" aria-label="Filter transaction status">
+                <option value="">All statuses</option>
+                <option value="completed">Completed</option>
+                <option value="pending">Pending</option>
+              </select>
+              <button class="btn btn--primary" id="newTxnBtn" data-action="new-txn">
+                <svg class="icon"><use href="#a-plus"/></svg> New transaction
+              </button>
+            </div>
+            <div class="table-wrap" id="txnsTable"></div>
+          </section>
+        </section>
+
+        <section class="view" id="view-wires">
+          <section class="card">
+            <header class="card__head">
+              <h2>Wire transfers</h2>
+              <span class="muted-sm">Approve to send the money and post the transaction</span>
+            </header>
+            <div class="table-wrap" id="wireList"></div>
+          </section>
+        </section>
+
+        <section class="view" id="view-card-requests">
+          <section class="card">
+            <header class="card__head">
+              <h2>Card requests</h2>
+              <span class="muted-sm">Approve to open a card for the customer</span>
+            </header>
+            <div class="table-wrap" id="cardRequestList"></div>
+          </section>
+        </section>
+
+        <section class="view" id="view-loans">
+          <section class="card">
+            <header class="card__head">
+              <h2>Loans</h2>
+              <span class="muted-sm">Approve to add the money to the customer's account</span>
+            </header>
+            <div class="table-wrap" id="loanList"></div>
+          </section>
+        </section>
+
+        <section class="view" id="view-deposits">
+          <section class="card">
+            <header class="card__head">
+              <h2>Mobile deposits</h2>
+              <span class="muted-sm">Approve to post money to the customer's account</span>
+            </header>
+            <div class="table-wrap" id="depositList"></div>
+          </section>
+        </section>
+
+        <section class="view" id="view-support">
+          <section class="card">
+            <header class="card__head">
+              <h2>Support inbox</h2>
+              <span class="muted-sm">Replies appear in the customer's app</span>
+            </header>
+            <div class="table-wrap" id="supportList"></div>
+          </section>
+        </section>
+
+        <section class="view" id="view-audit">
+          <section class="card">
+            <header class="card__head">
+              <h2>Audit log</h2>
+              <span class="muted-sm">Every admin change is recorded</span>
+            </header>
+            <div class="audit-feed audit-feed--full" id="auditList"></div>
+          </section>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="modal" id="modal" aria-hidden="true">
+    <div class="modal__scrim" data-modal-close></div>
+    <div class="modal__panel" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+      <header class="modal__head">
+        <div>
+          <p class="modal__kicker" id="modalKicker"></p>
+          <h2 id="modalTitle"></h2>
+        </div>
+        <button class="icon-square" data-modal-close aria-label="Close">
+          <svg class="icon"><use href="#a-close"/></svg>
+        </button>
+      </header>
+      <div class="modal__body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

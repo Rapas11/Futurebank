@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#071a33">
+  <meta name="description" content="Futurebank online banking: accounts, payments and cards.">
+  <title>Futurebank · Online banking</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="i18n.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+
+<svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-mark" viewBox="0 0 24 24" fill="none">
+      <path d="M12 2.7 20.3 7v10L12 21.3 3.7 17V7L12 2.7Z" fill="currentColor" opacity=".25"/>
+      <path d="M8.2 15.2v-2.9M12 15.2V9.9M15.8 15.2V7.9" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M18 9a6 6 0 1 0-12 0c0 5-2 6-2 6h16s-2-1-2-6"/>
+      <path d="M10.2 20a2.1 2.1 0 0 0 3.6 0"/>
+    </symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2.4 12S6 5.6 12 5.6 21.6 12 21.6 12 18 18.4 12 18.4 2.4 12 2.4 12Z"/>
+      <circle cx="12" cy="12" r="2.7"/>
+    </symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M4 4l16 16"/>
+      <path d="M9.7 5.9A9.9 9.9 0 0 1 12 5.6c6 0 9.6 6.4 9.6 6.4a18 18 0 0 1-3.2 4"/>
+      <path d="M6.2 7.9A17.5 17.5 0 0 0 2.4 12S6 18.4 12 18.4c1.1 0 2.2-.2 3.2-.5"/>
+      <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>
+    </symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M7 4 3.5 7.5 7 11"/><path d="M3.5 7.5H17"/>
+      <path d="M17 20l3.5-3.5L17 13"/><path d="M20.5 16.5H7"/>
+    </symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3.5 8.5A2.5 2.5 0 0 1 6 6h1.4l1.2-2h6.8l1.2 2H18a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 18 19H6a2.5 2.5 0 0 1-2.5-2.5v-8Z"/>
+      <circle cx="12" cy="12.5" r="3.2"/>
+    </symbol>
+    <symbol id="i-receipt" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/>
+      <path d="M9.5 8h5M9.5 12h5"/>
+    </symbol>
+    <symbol id="i-person-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="10" cy="8" r="3.2"/>
+      <path d="M4 20a6 6 0 0 1 12 0"/>
+      <path d="M18.5 7.5v6M15.5 10.5h6"/>
+    </symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m9 5 7 7-7 7"/>
+    </symbol>
+    <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m3.5 10.5 8.5-7 8.5 7V20a1 1 0 0 1-1 1h-4.5v-6.5h-6V21H5a1 1 0 0 1-1-1v-9.5Z"/>
+    </symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3.5 20.5h17"/>
+      <path d="M6.5 20.5v-6M11.5 20.5V9M16.5 20.5v-4M21 20.5V4.5"/>
+    </symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M11.6 3.5H20a.5.5 0 0 1 .5.5v8.4a1 1 0 0 1-.3.7l-8 8a1 1 0 0 1-1.4 0l-7.4-7.4a1 1 0 0 1 0-1.4l8-8a1 1 0 0 1 .8-.3Z"/>
+      <circle cx="16.4" cy="7.6" r="1.4"/>
+    </symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+      <path d="M4 7h16M4 12h16M4 17h16"/>
+    </symbol>
+    <symbol id="i-card" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="2.5" y="5.5" width="19" height="13" rx="2.5"/>
+      <path d="M2.5 10h19"/>
+    </symbol>
+    <symbol id="i-cash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="2.5" y="6.5" width="19" height="11" rx="2"/>
+      <circle cx="12" cy="12" r="2.6"/>
+      <path d="M6 9.5h.01M18 14.5h.01"/>
+    </symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/>
+      <path d="M3.5 10h17M8 3v4M16 3v4"/>
+    </symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3 20 6v6c0 4.5-3.4 7.7-8 9-4.6-1.3-8-4.5-8-9V6l8-3Z"/>
+      <path d="m8.8 12 2.2 2.2 4.4-4.4"/>
+    </symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="4.5" y="10" width="15" height="10.5" rx="2.5"/>
+      <path d="M8 10V7.8a4 4 0 0 1 8 0V10"/>
+    </symbol>
+    <symbol id="i-doc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M7 3h7l4 4v14H7V3Z"/>
+      <path d="M14 3v4h4M10 12h5M10 16h5"/>
+    </symbol>
+    <symbol id="i-help" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="8.5"/>
+      <path d="M9.7 9.4a2.4 2.4 0 1 1 3.5 2.2c-.8.4-1.2.9-1.2 1.9"/>
+      <path d="M12 16.8h.01"/>
+    </symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M20.5 12a8.5 8.5 0 0 1-12.6 7.5L3.5 20.5l1-4.3A8.5 8.5 0 1 1 20.5 12Z"/>
+      <path d="M8.5 11.5h.01M12 11.5h.01M15.5 11.5h.01"/>
+    </symbol>
+    <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m21 3-8.5 18-2.2-7.3L3 11.5 21 3Z"/>
+      <path d="M10.3 13.7 21 3"/>
+    </symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+      <path d="M12 5v14M5 12h14"/>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m5 12.5 4.5 4.5L19 7"/>
+    </symbol>
+    <symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+      <path d="M6 6l12 12M18 6 6 18"/>
+    </symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M19 12H5"/><path d="m11 6-6 6 6 6"/>
+    </symbol>
+    <symbol id="i-sparkle" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M12 3.5 13.8 9l5.5 1.8-5.5 1.8L12 18l-1.8-5.4L4.7 10.8 10.2 9 12 3.5Z"/>
+    </symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2.5 8.5a14 14 0 0 1 19 0M5.8 12a9.5 9.5 0 0 1 12.4 0M9.2 15.5a4.5 4.5 0 0 1 5.6 0"/>
+      <path d="M12 19h.01"/>
+    </symbol>
+  </defs>
+</svg>
+
+<div class="app">
+  <aside class="rail" aria-label="Primary">
+    <div class="rail__brand">
+      <span class="brand__mark" aria-hidden="true"><svg class="icon"><use href="#i-mark"/></svg></span>
+      <span class="brand__name">Futurebank</span>
+    </div>
+    <nav class="rail__nav">
+      <button class="rail__item is-active" type="button" data-screen="home" aria-current="page">
+        <svg class="icon"><use href="#i-home"/></svg><span>Home</span>
+      </button>
+      <button class="rail__item" type="button" data-screen="pay">
+        <svg class="icon"><use href="#i-swap"/></svg><span>Pay &amp; transfer</span>
+      </button>
+      <button class="rail__item" type="button" data-screen="plan">
+        <svg class="icon"><use href="#i-chart"/></svg><span>Plan</span>
+      </button>
+      <button class="rail__item" type="button" data-screen="offers">
+        <svg class="icon"><use href="#i-tag"/></svg><span>Offers</span>
+      </button>
+      <button class="rail__item" type="button" data-screen="more">
+        <svg class="icon"><use href="#i-menu"/></svg><span>Profile &amp; settings</span>
+      </button>
+    </nav>
+    <div class="rail__foot">
+      <p>Online banking<br><span>© 2026 Futurebank</span></p>
+    </div>
+  </aside>
+
+  <header class="top">
+    <div class="top__bar">
+      <div class="brand">
+        <span class="brand__mark" aria-hidden="true"><svg class="icon"><use href="#i-mark"/></svg></span>
+        <span class="brand__name">Futurebank</span>
+      </div>
+      <div class="top__actions">
+        <button class="icon-btn" data-sheet="alerts" aria-label="Notifications">
+          <svg class="icon"><use href="#i-bell"/></svg>
+          <span class="ping" id="alertPing" aria-hidden="true"></span>
+        </button>
+        <button class="avatar" id="headerAvatar" data-screen="more" aria-label="Open profile">FB</button>
+      </div>
+    </div>
+
+    <div class="balance">
+      <div class="balance__row">
+        <span class="balance__label">Total balance</span>
+        <button class="eye" id="eyeBtn" aria-pressed="false" aria-label="Hide balances">
+          <svg class="icon"><use id="eyeUse" href="#i-eye"/></svg>
+        </button>
+      </div>
+      <p class="balance__value amount" id="totalBalance">—</p>
+      <p class="balance__meta"><span class="pulse" aria-hidden="true"></span> Available to spend <span class="amount" id="availableBalance">—</span></p>
+    </div>
+  </header>
+
+  <main class="screens" id="screens">
+
+    <section class="screen is-active" id="screen-home" aria-label="Home">
+      <div class="acct-strip" id="acctStrip" aria-label="Account cards"></div>
+
+      <div class="quick" role="group" aria-label="Quick actions">
+        <button type="button" data-sheet="wire">
+          <span class="quick__ic"><svg class="icon"><use href="#i-swap"/></svg></span>
+          <span>Transfer</span>
+        </button>
+        <button type="button" data-sheet="card-request">
+          <span class="quick__ic"><svg class="icon"><use href="#i-card"/></svg></span>
+          <span>Request card</span>
+        </button>
+        <button type="button" data-sheet="pay">
+          <span class="quick__ic"><svg class="icon"><use href="#i-receipt"/></svg></span>
+          <span>Pay bills</span>
+        </button>
+        <button type="button" data-sheet="send">
+          <span class="quick__ic"><svg class="icon"><use href="#i-person-plus"/></svg></span>
+          <span>Send</span>
+        </button>
+        <button type="button" data-sheet="loan">
+          <span class="quick__ic"><svg class="icon"><use href="#i-cash"/></svg></span>
+          <span>Borrow money</span>
+        </button>
+      </div>
+
+      <section class="panel" aria-labelledby="accountsTitle">
+        <div class="panel__head">
+          <h2 id="accountsTitle">Accounts</h2>
+          <button class="link" data-sheet="accounts">See all</button>
+        </div>
+        <ul class="rows" id="accountsRows"></ul>
+      </section>
+
+      <section class="panel" aria-labelledby="activityTitle">
+        <div class="panel__head">
+          <h2 id="activityTitle">Recent activity</h2>
+          <button class="link" data-sheet="filter">Filter</button>
+        </div>
+        <div id="activityList"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="spendTitle">
+        <div class="panel__head">
+          <h2 id="spendTitle">Spending this month</h2>
+          <button class="link" data-screen="plan">Plan</button>
+        </div>
+        <div class="spend__sum">
+          <p class="spend__total amount" id="spendTotal">—</p>
+          <p class="spend__note">of <span class="amount" id="spendBudget">—</span> monthly budget</p>
+        </div>
+        <div class="bars" id="spendBars" role="img" aria-label="Spending by category"></div>
+      </section>
+
+    </section>
+
+    <section class="screen" id="screen-pay" aria-labelledby="payTitle">
+      <div class="screen__head">
+        <p class="eyebrow">Move money</p>
+        <h1 id="payTitle">Pay &amp; transfer</h1>
+        <p class="sub">Send money to any bank, pay bills, deposit a check, and move money between your accounts.</p>
+      </div>
+
+      <section class="panel" aria-labelledby="wireTitle">
+        <div class="panel__head">
+          <h2 id="wireTitle">Transfers</h2>
+          <button class="link" data-sheet="wire">New transfer</button>
+        </div>
+        <ul class="rows" id="wireRows"></ul>
+      </section>
+
+      <section class="panel" aria-labelledby="loanTitle">
+        <div class="panel__head">
+          <h2 id="loanTitle">Loans</h2>
+          <button class="link" data-sheet="loan">Borrow money</button>
+        </div>
+        <ul class="rows" id="loanRows"></ul>
+      </section>
+
+      <section class="panel" aria-labelledby="sendTitle">
+        <div class="panel__head">
+          <h2 id="sendTitle">Send money</h2>
+          <button class="link" data-sheet="send">New</button>
+        </div>
+        <div class="recents" id="recentSends"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="payeesTitle">
+        <div class="panel__head">
+          <h2 id="payeesTitle">Payees</h2>
+          <button class="link" data-sheet="payee-form" data-id="">Add</button>
+        </div>
+        <ul class="rows" id="payeeRows"></ul>
+      </section>
+
+      <section class="panel" aria-labelledby="scheduledTitle">
+        <div class="panel__head">
+          <h2 id="scheduledTitle">Scheduled</h2>
+          <button class="link" data-sheet="scheduled-form">Add</button>
+        </div>
+        <ul class="rows" id="scheduledRows"></ul>
+      </section>
+
+      <section class="panel" aria-labelledby="depositTitle">
+        <div class="panel__head">
+          <h2 id="depositTitle">Mobile deposit</h2>
+          <button class="link" data-sheet="deposit">Deposit a check</button>
+        </div>
+        <p class="fine" style="margin:0">Deposit a check from your phone. The amount is credited after it is reviewed.</p>
+      </section>
+
+      <button class="btn btn--primary btn--wide" data-sheet="transfer">
+        <svg class="icon"><use href="#i-swap"/></svg>
+        Transfer between accounts
+      </button>
+    </section>
+
+    <section class="screen" id="screen-plan" aria-labelledby="planTitle">
+      <div class="screen__head">
+        <p class="eyebrow" id="planEyebrow">This month</p>
+        <h1 id="planTitle">Plan</h1>
+        <p class="sub">Budgets and goals calculated from your posted transactions.</p>
+      </div>
+
+      <section class="panel">
+        <div class="budget">
+          <div class="ring" id="budgetRing" style="--pct:0">
+            <div class="ring__inner">
+              <strong class="amount" id="budgetSpent">—</strong>
+              <span>of <span class="amount" id="budgetLimit">—</span></span>
+            </div>
+          </div>
+          <div class="budget__copy" id="budgetCopy">
+            <h2>Monthly budget</h2>
+            <p>Set category limits to track your spending.</p>
+            <button class="link" data-sheet="budget-form">Edit budgets</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="catsTitle">
+        <div class="panel__head">
+          <h2 id="catsTitle">Categories</h2>
+          <button class="link" data-sheet="budget-form">Edit</button>
+        </div>
+        <ul class="cats" id="budgetCats"></ul>
+      </section>
+
+      <section class="panel" aria-labelledby="billsTitle">
+        <div class="panel__head">
+          <h2 id="billsTitle">Upcoming bills</h2>
+          <span class="muted-sm">Scheduled payments</span>
+        </div>
+        <ul class="bills" id="billList"></ul>
+      </section>
+
+      <section class="panel" aria-labelledby="goalTitle">
+        <div class="panel__head">
+          <h2 id="goalTitle">Savings goal</h2>
+          <button class="link" data-sheet="goal-form">Edit</button>
+        </div>
+        <p class="goal__bal amount" id="goalBalance">—</p>
+        <p class="goal__note" id="goalNote">Set a savings target.</p>
+        <div class="meter meter--lg"><span id="goalMeter" style="width:0%"></span></div>
+      </section>
+    </section>
+
+    <section class="screen" id="screen-offers" aria-labelledby="offersTitle">
+      <div class="screen__head">
+        <p class="eyebrow">Rewards</p>
+        <h1 id="offersTitle">Offers</h1>
+        <p class="sub">Activate merchant offers and redeem points for cash back.</p>
+      </div>
+
+      <section class="rewards">
+        <p class="rewards__kicker">Futurebank Rewards</p>
+        <p class="rewards__pts"><strong class="amount" id="rewardsPoints">0</strong> points</p>
+        <p class="rewards__note">Worth about <span class="amount" id="rewardsValue">$0</span> in cash back</p>
+        <button class="btn btn--light" data-sheet="redeem">Redeem</button>
+      </section>
+
+      <section class="panel" aria-labelledby="offersListTitle">
+        <div class="panel__head">
+          <h2 id="offersListTitle">Cash back offers</h2>
+          <span class="muted-sm" id="offerCount"></span>
+        </div>
+        <ul class="offers" id="offerList"></ul>
+      </section>
+
+      <section class="panel" id="cardPanel">
+        <div class="panel__head">
+          <h2>Your card</h2>
+          <span class="muted-sm" id="cardStatus"></span>
+        </div>
+        <div id="cardBody"><p class="empty">No card yet.</p></div>
+      </section>
+    </section>
+
+    <section class="screen" id="screen-more" aria-labelledby="moreTitle">
+      <div class="screen__head">
+        <p class="eyebrow">Settings</p>
+        <h1 id="moreTitle">More</h1>
+      </div>
+
+      <section class="panel">
+        <button class="profile" data-sheet="profile">
+          <span class="avatar avatar--lg" id="profileAvatar">FB</span>
+          <span class="profile__main">
+            <span class="profile__name" id="profileName">Loading…</span>
+            <span class="profile__meta" id="profileMeta">Customer profile</span>
+          </span>
+          <svg class="icon row__chev"><use href="#i-chevron"/></svg>
+        </button>
+      </section>
+
+      <section class="panel">
+        <div class="panel__head"><h2>Account</h2></div>
+        <ul class="rows">
+          <li>
+            <button class="row" data-sheet="profile">
+              <span class="row__ic"><svg class="icon"><use href="#i-person-plus"/></svg></span>
+              <span class="row__main"><span class="row__name">Personal details</span><span class="row__meta" id="detailsMeta">Name, address, contact</span></span>
+              <svg class="icon row__chev"><use href="#i-chevron"/></svg>
+            </button>
+          </li>
+          <li>
+            <button class="row" data-sheet="statements">
+              <span class="row__ic"><svg class="icon"><use href="#i-doc"/></svg></span>
+              <span class="row__main"><span class="row__name">Statements &amp; documents</span><span class="row__meta">Download a CSV statement</span></span>
+              <svg class="icon row__chev"><use href="#i-chevron"/></svg>
+            </button>
+          </li>
+          <li>
+            <button class="row" data-sheet="linked">
+              <span class="row__ic"><svg class="icon"><use href="#i-wifi"/></svg></span>
+              <span class="row__main"><span class="row__name">Linked accounts</span><span class="row__meta" id="linkedMeta">External accounts</span></span>
+              <svg class="icon row__chev"><use href="#i-chevron"/></svg>
+            </button>
+          </li>
+          <li>
+            <button class="row" data-sheet="deposits">
+              <span class="row__ic"><svg class="icon"><use href="#i-camera"/></svg></span>
+              <span class="row__main"><span class="row__name">Mobile deposits</span><span class="row__meta" id="depositMeta">Submit a check for review</span></span>
+              <svg class="icon row__chev"><use href="#i-chevron"/></svg>
+            </button>
+          </li>
+        </ul>
+      </section>
+
+      <section class="panel">
+        <div class="panel__head"><h2>Security</h2></div>
+        <ul class="rows">
+          <li>
+            <button class="row" id="pinRow" data-sheet="pin">
+              <span class="row__ic"><svg class="icon"><use href="#i-lock"/></svg></span>
+              <span class="row__main"><span class="row__name">Transaction PIN</span><span class="row__meta" id="pinMeta">Create a PIN for money movements</span></span>
+              <svg class="icon row__chev"><use href="#i-chevron"/></svg>
+            </button>
+          </li>
+          <li>
+            <button class="row" id="passwordRow" data-sheet="password">
+              <span class="row__ic"><svg class="icon"><use href="#i-lock"/></svg></span>
+              <span class="row__main"><span class="row__name">Change password</span><span class="row__meta" id="passwordMeta">Update your sign-in password</span></span>
+              <svg class="icon row__chev"><use href="#i-chevron"/></svg>
+            </button>
+          </li>
+          <li>
+            <button class="row" data-sheet="security">
+              <span class="row__ic"><svg class="icon"><use href="#i-shield"/></svg></span>
+              <span class="row__main"><span class="row__name">Security &amp; sign-in history</span><span class="row__meta" id="lastLoginMeta">Last sign-in —</span></span>
+              <svg class="icon row__chev"><use href="#i-chevron"/></svg>
+            </button>
+          </li>
+          <li>
+            <label class="row row--toggle">
+              <span class="row__ic"><svg class="icon"><use href="#i-eye-off"/></svg></span>
+              <span class="row__main"><span class="row__name">Hide balances on open</span><span class="row__meta">Start every visit with amounts hidden</span></span>
+              <input class="toggle" type="checkbox" id="hideBalancesToggle" aria-label="Hide balances on open">
+            </label>
+          </li>
+          <li>
+            <label class="row row--toggle">
+              <span class="row__ic"><svg class="icon"><use href="#i-bell"/></svg></span>
+              <span class="row__main"><span class="row__name">Activity alerts</span><span class="row__meta">In-app alerts for money movement</span></span>
+              <input class="toggle" type="checkbox" id="activityAlertsToggle" aria-label="Activity alerts">
+            </label>
+          </li>
+        </ul>
+      </section>
+
+      <section class="panel">
+        <div class="panel__head"><h2>Language</h2></div>
+        <div class="lang-row" data-lang-select></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel__head"><h2>Support</h2></div>
+        <ul class="rows">
+          <li>
+            <button class="row" data-sheet="alerts">
+              <span class="row__ic"><svg class="icon"><use href="#i-bell"/></svg></span>
+              <span class="row__main"><span class="row__name">Alerts</span><span class="row__meta" id="alertMeta">Notifications</span></span>
+              <svg class="icon row__chev"><use href="#i-chevron"/></svg>
+            </button>
+          </li>
+          <li>
+            <button class="row" data-sheet="support">
+              <span class="row__ic"><svg class="icon"><use href="#i-help"/></svg></span>
+              <span class="row__main"><span class="row__name">Help &amp; support</span><span class="row__meta" id="supportMeta">Contact customer support</span></span>
+              <svg class="icon row__chev"><use href="#i-chevron"/></svg>
+            </button>
+          </li>
+        </ul>
+      </section>
+
+      <button class="btn btn--ghost btn--wide" id="signOutBtn" type="button">Sign out</button>
+    </section>
+
+  </main>
+
+  <nav class="tabs" aria-label="Primary">
+    <button class="tab is-active" data-screen="home" aria-current="page">
+      <svg class="icon"><use href="#i-home"/></svg>
+      <span>Home</span>
+    </button>
+    <button class="tab" data-screen="pay">
+      <svg class="icon"><use href="#i-swap"/></svg>
+      <span>Pay</span>
+    </button>
+    <button class="tab" data-screen="plan">
+      <svg class="icon"><use href="#i-chart"/></svg>
+      <span>Plan</span>
+    </button>
+    <button class="tab" data-screen="offers">
+      <svg class="icon"><use href="#i-tag"/></svg>
+      <span>Offers</span>
+    </button>
+    <button class="tab" data-screen="more">
+      <svg class="icon"><use href="#i-menu"/></svg>
+      <span>More</span>
+    </button>
+  </nav>
+</div>
+
+<button class="chat-fab" id="chatFab" type="button" data-sheet="support" aria-label="Chat with support">
+  <svg class="icon"><use href="#i-chat"/></svg>
+  <span>Chat</span>
+</button>
+
+<div class="scrim" id="scrim" aria-hidden="true"></div>
+
+<section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" aria-hidden="true">
+  <div class="sheet__grab" aria-hidden="true"></div>
+  <header class="sheet__head">
+    <div>
+      <p class="sheet__kicker" id="sheetKicker"></p>
+      <h2 class="sheet__title" id="sheetTitle"></h2>
+    </div>
+    <button class="icon-btn icon-btn--plain" id="sheetClose" aria-label="Close">
+      <svg class="icon"><use href="#i-x"/></svg>
+    </button>
+  </header>
+  <div class="sheet__body" id="sheetBody"></div>
+</section>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+</body>
+</html>
