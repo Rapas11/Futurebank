@@ -291,7 +291,7 @@
           <h2 id="depositTitle">Mobile deposit</h2>
           <button class="link" data-sheet="deposit">Deposit a check</button>
         </div>
-        <p class="fine" style="margin:0">Deposit a check from your phone. The amount is credited after it is reviewed.</p>
+        <p class="fine" style="margin:0">Deposit a check from your phone. The amount is added to your account once it clears.</p>
       </section>
 
       <button class="btn btn--primary btn--wide" data-sheet="transfer">
@@ -304,7 +304,7 @@
       <div class="screen__head">
         <p class="eyebrow" id="planEyebrow">This month</p>
         <h1 id="planTitle">Plan</h1>
-        <p class="sub">Budgets and goals calculated from your posted transactions.</p>
+        <p class="sub">Budgets and goals calculated from your transactions.</p>
       </div>
 
       <section class="panel">
@@ -391,7 +391,7 @@
         <button class="profile" data-sheet="profile">
           <span class="avatar avatar--lg" id="profileAvatar">FB</span>
           <span class="profile__main">
-            <span class="profile__name" id="profileName">Loading…</span>
+            <span class="profile__name" id="profileName" data-i18n-skip>Loading…</span>
             <span class="profile__meta" id="profileMeta">Customer profile</span>
           </span>
           <svg class="icon row__chev"><use href="#i-chevron"/></svg>
@@ -425,7 +425,7 @@
           <li>
             <button class="row" data-sheet="deposits">
               <span class="row__ic"><svg class="icon"><use href="#i-camera"/></svg></span>
-              <span class="row__main"><span class="row__name">Mobile deposits</span><span class="row__meta" id="depositMeta">Submit a check for review</span></span>
+              <span class="row__main"><span class="row__name">Mobile deposits</span><span class="row__meta" id="depositMeta">Submit a check</span></span>
               <svg class="icon row__chev"><use href="#i-chevron"/></svg>
             </button>
           </li>
@@ -529,7 +529,7 @@
 
 <button class="chat-fab" id="chatFab" type="button" data-sheet="support" aria-label="Chat with support">
   <svg class="icon"><use href="#i-chat"/></svg>
-  <span>Chat</span>
+  <span class="chat-fab__label">Chat</span>
 </button>
 
 <div class="scrim" id="scrim" aria-hidden="true"></div>

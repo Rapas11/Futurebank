@@ -178,6 +178,35 @@ class ServerTests(unittest.TestCase):
     def find_account(self, overview, name):
         return next(item for item in overview["accounts"] if item["name"] == name)
 
+    def money_requests(self, admin):
+        status, body, _ = admin.request("GET", "/api/admin/money-requests")
+        self.assertEqual(status, 200, body)
+        return body["moneyRequests"]
+
+    def pending_money_request(self, admin, kind=None, amount_cents=None):
+        rows = [
+            item for item in self.money_requests(admin)
+            if item["status"] == "pending"
+            and (kind is None or item["kind"] == kind)
+            and (amount_cents is None or item["amountCents"] == amount_cents)
+        ]
+        self.assertEqual(len(rows), 1, rows)
+        return rows[0]
+
+    def decide_money_request(self, admin, request_id, action="approve"):
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/money-requests/{request_id}", {"action": action}
+        )
+        self.assertEqual(status, 200, body)
+        return body["moneyRequest"]
+
+    def assert_neutral_notifications(self, data):
+        banned = ("admin", "back office", "back-office", "approv", "review", "posted", "posting")
+        for note in data["notifications"]:
+            text = f"{note['title']} {note['body']}".lower()
+            for word in banned:
+                self.assertNotIn(word, text, note)
+
     # -------------------------------------------------------------- auth tests
 
     def test_login_and_role_guards(self):
@@ -284,6 +313,7 @@ class ServerTests(unittest.TestCase):
 
     def test_transfer_and_payment(self):
         client = self.customer()
+        admin = self.admin()
         before = self.overview(client)
         checking = self.find_account(before, "Everyday Checking")
         savings = self.find_account(before, "Savings")
@@ -293,8 +323,25 @@ class ServerTests(unittest.TestCase):
             {"fromId": checking["id"], "toId": savings["id"], "amountCents": 10_000, "pin": "5678"},
         )
         self.assertEqual(status, 200, body)
+        held = self.overview(client)
+        held_checking = self.find_account(held, "Everyday Checking")
+        held_savings = self.find_account(held, "Savings")
+        # Submitting places a hold: balances are unchanged and the money is not available.
+        self.assertEqual(held_checking["balanceCents"], checking["balanceCents"])
+        self.assertEqual(held_checking["heldCents"], 10_000)
+        self.assertEqual(held_checking["availableCents"], checking["availableCents"] - 10_000)
+        self.assertEqual(held_savings["balanceCents"], savings["balanceCents"])
+        self.assertEqual(held["totals"]["availableCents"], before["totals"]["availableCents"] - 10_000)
+        self.assertEqual(len(held["transactions"]), len(before["transactions"]) + 1)
+        self.assertEqual(held["transactions"][0]["status"], "pending")
+
+        request = self.pending_money_request(admin, kind="transfer", amount_cents=10_000)
+        self.assertEqual(request["status"], "pending")
+        self.assertEqual(self.decide_money_request(admin, request["id"])["status"], "completed")
+
         after = self.overview(client)
         self.assertEqual(self.find_account(after, "Everyday Checking")["balanceCents"], checking["balanceCents"] - 10_000)
+        self.assertEqual(self.find_account(after, "Everyday Checking")["availableCents"], checking["balanceCents"] - 10_000)
         self.assertEqual(self.find_account(after, "Savings")["balanceCents"], savings["balanceCents"] + 10_000)
         self.assertEqual(len(after["transactions"]), len(before["transactions"]) + 2)
 
@@ -304,14 +351,24 @@ class ServerTests(unittest.TestCase):
              "counterparty": "City Power & Light", "pin": "5678"},
         )
         self.assertEqual(status, 200, body)
+        held = self.overview(client)
+        held_checking = self.find_account(held, "Everyday Checking")
+        self.assertEqual(held_checking["balanceCents"], checking["balanceCents"] - 10_000)
+        self.assertEqual(held_checking["availableCents"], checking["balanceCents"] - 12_500)
+        payment = self.pending_money_request(admin, kind="payment", amount_cents=2_500)
+        self.assertEqual(payment["counterparty"], "City Power & Light")
+        self.decide_money_request(admin, payment["id"])
         after = self.overview(client)
         self.assertEqual(self.find_account(after, "Everyday Checking")["balanceCents"], checking["balanceCents"] - 12_500)
+        self.assertEqual(self.find_account(after, "Everyday Checking")["availableCents"], checking["balanceCents"] - 12_500)
+        self.assertEqual(after["totals"]["holdCents"], 0)
 
         status, body, _ = client.request(
             "POST", "/api/customer/transfers",
             {"fromId": checking["id"], "toId": savings["id"], "amountCents": 99_999_999, "pin": "5678"},
         )
         self.assertEqual(status, 400)
+        self.assertIn("available balance", body["error"].lower())
 
         status, body, _ = client.request(
             "POST", "/api/customer/payments",
@@ -320,6 +377,7 @@ class ServerTests(unittest.TestCase):
         )
         self.assertEqual(status, 400)
         self.assertIn("available balance", body["error"].lower())
+        self.assert_neutral_notifications(after)
 
     def test_customer_cannot_reach_another_customers_account(self):
         customer = self.customer()
@@ -345,6 +403,8 @@ class ServerTests(unittest.TestCase):
             ("GET", "/api/admin/customers", None),
             ("GET", "/api/admin/overview", None),
             ("GET", "/api/admin/audit", None),
+            ("GET", "/api/admin/money-requests", None),
+            ("POST", "/api/admin/money-requests/1", {"action": "approve"}),
             ("POST", "/api/admin/accounts", {}),
         ):
             status, body, _ = customer.request(method, path, payload)
@@ -662,6 +722,7 @@ class ServerTests(unittest.TestCase):
 
     def test_payee_crud_and_bill_payment(self):
         customer = self.customer()
+        admin = self.admin()
         status, body, _ = customer.request(
             "POST", "/api/customer/payees", {"name": "North Gas", "category": "Gas", "accountRef": "•• 7781"}
         )
@@ -682,7 +743,14 @@ class ServerTests(unittest.TestCase):
         )
         self.assertEqual(status, 200, body)
         data = self.overview(customer)
+        held = self.find_account(data, "Everyday Checking")
+        self.assertEqual(held["balanceCents"], before)
+        self.assertEqual(held["availableCents"], account["availableCents"] - 2_500)
+        request = self.pending_money_request(admin, kind="payment", amount_cents=2_500)
+        self.decide_money_request(admin, request["id"])
+        data = self.overview(customer)
         self.assertEqual(self.find_account(data, "Everyday Checking")["balanceCents"], before - 2_500)
+        self.assert_neutral_notifications(data)
         status, body, _ = customer.request("DELETE", f"/api/customer/payees/{payee['id']}")
         self.assertEqual(status, 200, body)
         data = self.overview(customer)
@@ -703,11 +771,32 @@ class ServerTests(unittest.TestCase):
             {"accountId": account["id"], "amountCents": 4_000, "email": "priya@futurebank.test", "note": "Dinner"},
         )
         self.assertEqual(status, 200, body)
+        held = self.overview(customer)
+        held_account = self.find_account(held, "Everyday Checking")
+        self.assertEqual(held_account["balanceCents"], source_before)
+        self.assertEqual(held_account["availableCents"], account["availableCents"] - 4_000)
+        self.assertEqual(held["recentRecipients"][0]["email"], "priya@futurebank.test")
+        after = admin.request("GET", "/api/admin/accounts?q=priya%40futurebank.test")[1]["accounts"]
+        self.assertEqual(sum(a["balanceCents"] for a in after), priya_before)
+
+        request = self.pending_money_request(admin, kind="send", amount_cents=4_000)
+        self.assertEqual(request["recipientEmail"], "priya@futurebank.test")
+        self.decide_money_request(admin, request["id"])
         data = self.overview(customer)
         self.assertEqual(self.find_account(data, "Everyday Checking")["balanceCents"], source_before - 4_000)
+        self.assertEqual(self.find_account(data, "Everyday Checking")["availableCents"], source_before - 4_000)
         self.assertEqual(data["recentRecipients"][0]["email"], "priya@futurebank.test")
         after = admin.request("GET", "/api/admin/accounts?q=priya%40futurebank.test")[1]["accounts"]
         self.assertEqual(sum(a["balanceCents"] for a in after), priya_before + 4_000)
+        self.assertTrue(any(n["title"] == "Transfer sent" for n in data["notifications"]))
+
+        priya = Client(self.base)
+        status, body, _ = priya.login("priya@futurebank.test", "Priya2468")
+        self.assertEqual(status, 200, body)
+        priya_data = self.overview(priya)
+        self.assertTrue(any(n["title"] == "Money received" for n in priya_data["notifications"]))
+        self.assert_neutral_notifications(data)
+        self.assert_neutral_notifications(priya_data)
 
         status, body, _ = customer.request(
             "POST",
@@ -718,9 +807,11 @@ class ServerTests(unittest.TestCase):
 
     def test_scheduled_payment_posts_when_due(self):
         customer = self.customer()
+        admin = self.admin()
         data = self.overview(customer)
         account = self.find_account(data, "Everyday Checking")
         before = account["balanceCents"]
+        available_before = account["availableCents"]
         status, body, _ = customer.request(
             "POST",
             "/api/customer/scheduled",
@@ -734,10 +825,56 @@ class ServerTests(unittest.TestCase):
         )
         self.assertEqual(status, 201, body)
         data = self.overview(customer)
-        self.assertEqual(self.find_account(data, "Everyday Checking")["balanceCents"], before - 1_800)
+        held = self.find_account(data, "Everyday Checking")
+        # The due payment waits as a pending hold; nothing has left the balance yet.
+        self.assertEqual(held["balanceCents"], before)
+        self.assertEqual(held["heldCents"], 1_800)
+        self.assertEqual(held["availableCents"], available_before - 1_800)
         self.assertFalse(any(s["payeeName"] == "Due Today Utility" for s in data["scheduled"]))
-        self.assertTrue(any(txn["description"].startswith("Scheduled payment to Due Today Utility") for txn in data["transactions"]))
+        pending_rows = [
+            txn for txn in data["transactions"]
+            if txn["description"].startswith("Scheduled payment to Due Today Utility")
+        ]
+        self.assertEqual(len(pending_rows), 1)
+        self.assertEqual(pending_rows[0]["status"], "pending")
+        self.assertTrue(any(n["title"] == "Scheduled payment pending" for n in data["notifications"]))
+        self.assertFalse(any(n["title"] == "Scheduled payment sent" for n in data["notifications"]))
+
+        request = self.pending_money_request(admin, kind="scheduled", amount_cents=1_800)
+        self.decide_money_request(admin, request["id"])
+        data = self.overview(customer)
+        self.assertEqual(self.find_account(data, "Everyday Checking")["balanceCents"], before - 1_800)
+        self.assertEqual(self.find_account(data, "Everyday Checking")["availableCents"], available_before - 1_800)
+        self.assertTrue(any(
+            txn["description"].startswith("Scheduled payment to Due Today Utility")
+            and txn["status"] == "completed"
+            for txn in data["transactions"]
+        ))
         self.assertTrue(any(n["title"] == "Scheduled payment sent" for n in data["notifications"]))
+        self.assert_neutral_notifications(data)
+
+        # A due payment larger than the available balance waits for funds instead of bouncing.
+        status, body, _ = customer.request(
+            "POST",
+            "/api/customer/scheduled",
+            {
+                "accountId": account["id"],
+                "payeeName": "Short Funds Utility",
+                "amountCents": available_before,
+                "nextDate": "2020-01-01T00:00:00Z",
+                "cadence": "once",
+            },
+        )
+        self.assertEqual(status, 201, body)
+        data = self.overview(customer)
+        schedule = next(s for s in data["scheduled"] if s["payeeName"] == "Short Funds Utility")
+        self.assertGreater(schedule["nextDate"], "2020-01-01T00:00:00Z")
+        self.assertEqual(self.find_account(data, "Everyday Checking")["balanceCents"], before - 1_800)
+        self.assertTrue(any(n["title"] == "Scheduled payment needs funds" for n in data["notifications"]))
+        self.assertFalse(any(
+            r["kind"] == "scheduled" and r["status"] == "pending"
+            for r in self.money_requests(admin)
+        ))
 
     def test_deposit_review_credits_account(self):
         customer = self.customer()
@@ -824,6 +961,7 @@ class ServerTests(unittest.TestCase):
 
     def test_external_accounts_and_transfer(self):
         customer = self.customer()
+        admin = self.admin()
         status, body, _ = customer.request(
             "POST", "/api/customer/external-accounts", {"bankName": "River Bank", "nickname": "Rainy day", "accountLast4": "7788"}
         )
@@ -838,8 +976,16 @@ class ServerTests(unittest.TestCase):
             {"accountId": account["id"], "externalId": external["id"], "amountCents": 5_000},
         )
         self.assertEqual(status, 200, body)
+        held = self.find_account(self.overview(customer), "Everyday Checking")
+        self.assertEqual(held["balanceCents"], before)
+        self.assertEqual(held["availableCents"], account["availableCents"] - 5_000)
+        request = self.pending_money_request(admin, kind="external", amount_cents=5_000)
+        self.assertEqual(request["externalBankName"], "River Bank")
+        self.decide_money_request(admin, request["id"])
         data = self.overview(customer)
         self.assertEqual(self.find_account(data, "Everyday Checking")["balanceCents"], before - 5_000)
+        self.assertTrue(any(n["title"] == "External transfer sent" for n in data["notifications"]))
+        self.assert_neutral_notifications(data)
         status, body, _ = customer.request("DELETE", f"/api/customer/external-accounts/{external['id']}")
         self.assertEqual(status, 200, body)
         data = self.overview(customer)
@@ -1276,13 +1422,24 @@ class ServerTests(unittest.TestCase):
             return body["wire"]
 
         declined = submit()
+        held = self.find_account(self.overview(customer), "Everyday Checking")
+        self.assertEqual(held["balanceCents"], start)
+        self.assertEqual(held["availableCents"], checking["availableCents"] - 25_000)
         status, body, _ = admin.request(
             "POST", f"/api/admin/wires/{declined['id']}", {"action": "decline"}
         )
         self.assertEqual(status, 200, body)
         self.assertEqual(body["wire"]["status"], "declined")
+        self.assertEqual(
+            self.find_account(self.overview(customer), "Everyday Checking")["availableCents"],
+            checking["availableCents"],
+        )
 
         cancelled = submit()
+        self.assertEqual(
+            self.find_account(self.overview(customer), "Everyday Checking")["availableCents"],
+            checking["availableCents"] - 25_000,
+        )
         status, body, _ = customer.request(
             "POST", f"/api/customer/wires/{cancelled['id']}/cancel"
         )
@@ -1297,8 +1454,12 @@ class ServerTests(unittest.TestCase):
         statuses = {w["id"]: w["status"] for w in data["wires"]}
         self.assertEqual(statuses[declined["id"]], "declined")
         self.assertEqual(statuses[cancelled["id"]], "cancelled")
-        self.assertEqual(self.find_account(data, "Everyday Checking")["balanceCents"], start)
-        self.assertTrue(any(n["title"] == "Wire transfer declined" for n in data["notifications"]))
+        final_account = self.find_account(data, "Everyday Checking")
+        self.assertEqual(final_account["balanceCents"], start)
+        self.assertEqual(final_account["availableCents"], checking["availableCents"])
+        self.assertTrue(any(n["title"] == "Wire transfer not completed" for n in data["notifications"]))
+        self.assertTrue(any(n["title"] == "Wire transfer cancelled" for n in data["notifications"]))
+        self.assert_neutral_notifications(data)
 
         # A wire larger than the balance is refused up front.
         status, body, _ = customer.request(
@@ -1526,22 +1687,48 @@ class ServerTests(unittest.TestCase):
         )
         self.assertEqual(status, 401, body)
 
+        # A repayment places a hold and waits for processing before the loan balance changes.
         status, body, _ = client.request(
             "POST", f"/api/customer/loans/{loan['id']}/repay", {}
         )
         self.assertEqual(status, 200, body)
-        self.assertEqual(body["loan"]["balanceCents"], 110_000)
-        self.assertEqual(
-            self.find_account(self.overview(client), "Everyday Checking")["balanceCents"],
-            checking["balanceCents"] + 110_000,
-        )
+        self.assertEqual(body["amountCents"], 10_000)
+        self.assertEqual(body["loan"]["status"], "approved")
+        self.assertEqual(body["loan"]["balanceCents"], 120_000)
+        held = self.overview(client)
+        held_checking = self.find_account(held, "Everyday Checking")
+        self.assertEqual(held_checking["balanceCents"], checking["balanceCents"] + 120_000)
+        self.assertEqual(held_checking["heldCents"], 10_000)
+        self.assertEqual(held_checking["availableCents"], checking["balanceCents"] + 110_000)
+
+        first_repay = self.pending_money_request(admin, kind="loan_repay", amount_cents=10_000)
+        self.assertEqual(first_repay["loanBalanceCents"], 120_000)
+        self.decide_money_request(admin, first_repay["id"])
+        after = self.overview(client)
+        self.assertEqual(self.find_account(after, "Everyday Checking")["balanceCents"], checking["balanceCents"] + 110_000)
+        self.assertEqual(next(item for item in after["loans"] if item["id"] == loan["id"])["balanceCents"], 110_000)
+        self.assertTrue(any(n["title"] == "Loan payment received" for n in after["notifications"]))
 
         status, body, _ = client.request(
             "POST", f"/api/customer/loans/{loan['id']}/repay", {"amountCents": 110_000}
         )
         self.assertEqual(status, 200, body)
-        self.assertEqual(body["loan"]["status"], "repaid")
-        self.assertEqual(body["loan"]["balanceCents"], 0)
+        self.assertEqual(body["loan"]["balanceCents"], 110_000)
+        held = self.overview(client)
+        self.assertEqual(self.find_account(held, "Everyday Checking")["balanceCents"], checking["balanceCents"] + 110_000)
+        self.assertEqual(self.find_account(held, "Everyday Checking")["heldCents"], 110_000)
+        second_repay = self.pending_money_request(admin, kind="loan_repay", amount_cents=110_000)
+        self.decide_money_request(admin, second_repay["id"])
+        after = self.overview(client)
+        repaid = next(item for item in after["loans"] if item["id"] == loan["id"])
+        self.assertEqual(repaid["status"], "repaid")
+        self.assertEqual(repaid["balanceCents"], 0)
+        self.assertEqual(
+            self.find_account(after, "Everyday Checking")["balanceCents"],
+            checking["balanceCents"],
+        )
+        self.assertTrue(any(n["title"] == "Loan repaid" for n in after["notifications"]))
+        self.assert_neutral_notifications(after)
 
     def test_loan_request_can_be_cancelled_or_declined(self):
         client = self.customer()
@@ -1575,6 +1762,318 @@ class ServerTests(unittest.TestCase):
             self.find_account(self.overview(client), "Everyday Checking")["balanceCents"],
             checking["balanceCents"],
         )
+
+    def test_rewards_redemption_waits_and_refunds_on_decline(self):
+        customer = self.customer()
+        admin = self.admin()
+        conn = fb.store.connect(self.db_path)
+        with conn:
+            conn.execute("UPDATE users SET reward_points = 1000 WHERE id = ?", (self.alex_id,))
+        conn.close()
+
+        data = self.overview(customer)
+        account = self.find_account(data, "Everyday Checking")
+        self.assertEqual(data["user"]["rewardPoints"], 1000)
+        before = account["balanceCents"]
+        available = account["availableCents"]
+
+        status, body, _ = customer.request(
+            "POST", "/api/customer/rewards/redeem",
+            {"points": 500, "accountId": account["id"], "pin": "5678"},
+        )
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["amountCents"], 625)
+        held = self.overview(customer)
+        self.assertEqual(held["user"]["rewardPoints"], 500)
+        held_account = self.find_account(held, "Everyday Checking")
+        self.assertEqual(held_account["balanceCents"], before)
+        # A pending reward credit is not part of the available balance yet.
+        self.assertEqual(held_account["availableCents"], available)
+        self.assertEqual(held["redemptions"], [])
+        pending_txn = next(t for t in held["transactions"] if t["description"] == "Rewards cash back")
+        self.assertEqual(pending_txn["status"], "pending")
+        self.assertEqual(pending_txn["amountCents"], 625)
+
+        request = self.pending_money_request(admin, kind="rewards", amount_cents=625)
+        self.assertEqual(request["points"], 500)
+        declined = self.decide_money_request(admin, request["id"], "decline")
+        self.assertEqual(declined["status"], "declined")
+        refunded = self.overview(customer)
+        self.assertEqual(refunded["user"]["rewardPoints"], 1000)
+        refunded_account = self.find_account(refunded, "Everyday Checking")
+        self.assertEqual(refunded_account["balanceCents"], before)
+        self.assertEqual(refunded_account["availableCents"], available)
+        self.assertEqual(refunded["redemptions"], [])
+        self.assertFalse(any(t["description"] == "Rewards cash back" for t in refunded["transactions"]))
+        self.assertTrue(any(n["title"] == "Rewards request not completed" for n in refunded["notifications"]))
+        self.assert_neutral_notifications(refunded)
+
+        status, body, _ = customer.request(
+            "POST", "/api/customer/rewards/redeem",
+            {"points": 500, "accountId": account["id"], "pin": "5678"},
+        )
+        self.assertEqual(status, 200, body)
+        request = self.pending_money_request(admin, kind="rewards", amount_cents=625)
+        approved = self.decide_money_request(admin, request["id"])
+        self.assertEqual(approved["status"], "completed")
+        redeemed = self.overview(customer)
+        self.assertEqual(redeemed["user"]["rewardPoints"], 500)
+        redeemed_account = self.find_account(redeemed, "Everyday Checking")
+        self.assertEqual(redeemed_account["balanceCents"], before + 625)
+        self.assertEqual(redeemed_account["availableCents"], available + 625)
+        self.assertEqual(redeemed_account["heldCents"], 0)
+        self.assertEqual(len(redeemed["redemptions"]), 1)
+        self.assertEqual(redeemed["redemptions"][0]["points"], 500)
+        self.assertEqual(redeemed["redemptions"][0]["amountCents"], 625)
+        txn = next(t for t in redeemed["transactions"] if t["description"] == "Rewards cash back")
+        self.assertEqual(txn["status"], "completed")
+        self.assertTrue(any(n["title"] == "Rewards redeemed" for n in redeemed["notifications"]))
+        self.assert_neutral_notifications(redeemed)
+
+    def test_money_request_validation_and_holds(self):
+        customer = self.customer()
+        admin = self.admin()
+        data = self.overview(customer)
+        checking = self.find_account(data, "Everyday Checking")
+        savings = self.find_account(data, "Savings")
+        available = checking["availableCents"]
+
+        for method, path, payload in (
+            ("GET", "/api/admin/money-requests", None),
+            ("POST", "/api/admin/money-requests/1", {"action": "approve"}),
+        ):
+            status, body, _ = customer.request(method, path, payload)
+            self.assertEqual(status, 403, f"{method} {path}: {body}")
+
+        # Holds cannot exceed the available balance.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/transfers",
+            {"fromId": checking["id"], "toId": savings["id"], "amountCents": 500_000, "pin": "5678"},
+        )
+        self.assertEqual(status, 200, body)
+        status, body, _ = customer.request(
+            "POST", "/api/customer/transfers",
+            {"fromId": checking["id"], "toId": savings["id"], "amountCents": 400_000, "pin": "5678"},
+        )
+        self.assertEqual(status, 400, body)
+        self.assertIn("available balance", body["error"].lower())
+
+        status, body, _ = admin.request("GET", "/api/admin/overview")
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["stats"]["pendingMoneyRequests"], 1)
+
+        request = self.pending_money_request(admin, kind="transfer", amount_cents=500_000)
+
+        # Decision input is validated and only pending requests can be decided.
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/money-requests/{request['id']}", {"action": "maybe"}
+        )
+        self.assertEqual(status, 400, body)
+        status, body, _ = admin.request(
+            "POST", "/api/admin/money-requests/999999", {"action": "approve"}
+        )
+        self.assertEqual(status, 404, body)
+
+        # A frozen source account blocks approval and leaves the hold pending.
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/accounts/{checking['id']}/status", {"status": "frozen"}
+        )
+        self.assertEqual(status, 200, body)
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/money-requests/{request['id']}", {"action": "approve"}
+        )
+        self.assertEqual(status, 400, body)
+        self.assertIn("not available", body["error"].lower())
+        self.assertEqual(self.pending_money_request(admin, kind="transfer")["id"], request["id"])
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/accounts/{checking['id']}/status", {"status": "active"}
+        )
+        self.assertEqual(status, 200, body)
+
+        # A frozen destination account also blocks approval.
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/accounts/{savings['id']}/status", {"status": "frozen"}
+        )
+        self.assertEqual(status, 200, body)
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/money-requests/{request['id']}", {"action": "approve"}
+        )
+        self.assertEqual(status, 400, body)
+        self.assertIn("destination", body["error"].lower())
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/accounts/{savings['id']}/status", {"status": "active"}
+        )
+        self.assertEqual(status, 200, body)
+
+        decided = self.decide_money_request(admin, request["id"])
+        self.assertEqual(decided["status"], "completed")
+        for action in ("approve", "decline"):
+            status, body, _ = admin.request(
+                "POST", f"/api/admin/money-requests/{request['id']}", {"action": action}
+            )
+            self.assertEqual(status, 400, body)
+
+        after = self.overview(customer)
+        available_after = available - 500_000
+        self.assertEqual(self.find_account(after, "Everyday Checking")["availableCents"], available_after)
+        self.assertEqual(self.find_account(after, "Everyday Checking")["heldCents"], 0)
+
+        # Declining a hold releases the money for other requests.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/transfers",
+            {"fromId": checking["id"], "toId": savings["id"], "amountCents": 100_000, "pin": "5678"},
+        )
+        self.assertEqual(status, 200, body)
+        small = self.pending_money_request(admin, kind="transfer", amount_cents=100_000)
+        self.decide_money_request(admin, small["id"], "decline")
+        released = self.overview(customer)
+        self.assertEqual(self.find_account(released, "Everyday Checking")["availableCents"], available_after)
+        self.assertTrue(any(n["title"] == "Transfer not completed" for n in released["notifications"]))
+
+        status, body, _ = customer.request(
+            "POST", "/api/customer/transfers",
+            {"fromId": checking["id"], "toId": savings["id"], "amountCents": 300_000, "pin": "5678"},
+        )
+        self.assertEqual(status, 200, body)
+        big = self.pending_money_request(admin, kind="transfer", amount_cents=300_000)
+        self.decide_money_request(admin, big["id"], "decline")
+
+        # A recipient suspended after submission blocks approval until reactivated.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/send",
+            {"accountId": checking["id"], "amountCents": 4_000, "email": "priya@futurebank.test"},
+        )
+        self.assertEqual(status, 200, body)
+        send_request = self.pending_money_request(admin, kind="send", amount_cents=4_000)
+        status, body, _ = admin.request(
+            "PATCH", f"/api/admin/customers/{self.priya_id}", {"status": "suspended"}
+        )
+        self.assertEqual(status, 200, body)
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/money-requests/{send_request['id']}", {"action": "approve"}
+        )
+        self.assertEqual(status, 400, body)
+        self.assertIn("recipient", body["error"].lower())
+        status, body, _ = admin.request(
+            "PATCH", f"/api/admin/customers/{self.priya_id}", {"status": "active"}
+        )
+        self.assertEqual(status, 200, body)
+        approved = self.decide_money_request(admin, send_request["id"])
+        self.assertEqual(approved["status"], "completed")
+        self.assert_neutral_notifications(self.overview(customer))
+
+    def test_declined_requests_release_holds_with_neutral_copy(self):
+        customer = self.customer()
+        admin = self.admin()
+        data = self.overview(customer)
+        checking = self.find_account(data, "Everyday Checking")
+        start = checking["balanceCents"]
+        available = checking["availableCents"]
+
+        # Payment decline.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/payments",
+            {"accountId": checking["id"], "amountCents": 2_500, "kind": "pay",
+             "counterparty": "City Power & Light", "pin": "5678"},
+        )
+        self.assertEqual(status, 200, body)
+        request = self.pending_money_request(admin, kind="payment", amount_cents=2_500)
+        declined = self.decide_money_request(admin, request["id"], "decline")
+        self.assertEqual(declined["status"], "declined")
+        after = self.overview(customer)
+        self.assertEqual(self.find_account(after, "Everyday Checking")["balanceCents"], start)
+        self.assertEqual(self.find_account(after, "Everyday Checking")["availableCents"], available)
+        note = next(n for n in after["notifications"] if n["title"] == "Payment not completed")
+        self.assertIn("No money left your account.", note["body"])
+        self.assertFalse(any(t["status"] == "pending" for t in after["transactions"]))
+
+        # Send decline does not credit the recipient.
+        priya_before = sum(
+            a["balanceCents"]
+            for a in admin.request("GET", "/api/admin/accounts?q=priya%40futurebank.test")[1]["accounts"]
+        )
+        status, body, _ = customer.request(
+            "POST", "/api/customer/send",
+            {"accountId": checking["id"], "amountCents": 4_000, "email": "priya@futurebank.test"},
+        )
+        self.assertEqual(status, 200, body)
+        request = self.pending_money_request(admin, kind="send", amount_cents=4_000)
+        self.decide_money_request(admin, request["id"], "decline")
+        after = self.overview(customer)
+        self.assertTrue(any(
+            n["title"] == "Transfer not completed" and "Priya Shah" in n["body"]
+            for n in after["notifications"]
+        ))
+        priya_after = sum(
+            a["balanceCents"]
+            for a in admin.request("GET", "/api/admin/accounts?q=priya%40futurebank.test")[1]["accounts"]
+        )
+        self.assertEqual(priya_after, priya_before)
+
+        # External transfer decline.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/external-accounts",
+            {"bankName": "River Bank", "nickname": "Rainy day", "accountLast4": "7788"},
+        )
+        self.assertEqual(status, 201, body)
+        external = body["externalAccount"]
+        status, body, _ = customer.request(
+            "POST", "/api/customer/external-transfer",
+            {"accountId": checking["id"], "externalId": external["id"], "amountCents": 5_000},
+        )
+        self.assertEqual(status, 200, body)
+        request = self.pending_money_request(admin, kind="external", amount_cents=5_000)
+        self.decide_money_request(admin, request["id"], "decline")
+        after = self.overview(customer)
+        self.assertTrue(any(
+            n["title"] == "Transfer not completed" and "River Bank" in n["body"]
+            for n in after["notifications"]
+        ))
+        self.assertEqual(self.find_account(after, "Everyday Checking")["availableCents"], available)
+
+        # Scheduled payment decline.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/scheduled",
+            {"accountId": checking["id"], "payeeName": "Late Fee Utility", "amountCents": 1_800,
+             "nextDate": "2020-01-01T00:00:00Z", "cadence": "once"},
+        )
+        self.assertEqual(status, 201, body)
+        data = self.overview(customer)
+        self.assertEqual(
+            self.find_account(data, "Everyday Checking")["availableCents"], available - 1_800
+        )
+        request = self.pending_money_request(admin, kind="scheduled", amount_cents=1_800)
+        self.decide_money_request(admin, request["id"], "decline")
+        after = self.overview(customer)
+        self.assertEqual(self.find_account(after, "Everyday Checking")["balanceCents"], start)
+        self.assertEqual(self.find_account(after, "Everyday Checking")["availableCents"], available)
+        self.assertTrue(any(n["title"] == "Scheduled payment not completed" for n in after["notifications"]))
+
+        # Loan repayment decline leaves the loan unchanged.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/loans",
+            {"accountId": checking["id"], "amountCents": 60_000, "termMonths": 6,
+             "purpose": "Equipment"},
+        )
+        self.assertEqual(status, 201, body)
+        loan = body["loan"]
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/loans/{loan['id']}", {"action": "approve"}
+        )
+        self.assertEqual(status, 200, body)
+        funded = start + 60_000
+        status, body, _ = customer.request("POST", f"/api/customer/loans/{loan['id']}/repay", {})
+        self.assertEqual(status, 200, body)
+        request = self.pending_money_request(admin, kind="loan_repay", amount_cents=10_000)
+        self.decide_money_request(admin, request["id"], "decline")
+        after = self.overview(customer)
+        loan_after = next(item for item in after["loans"] if item["id"] == loan["id"])
+        self.assertEqual(loan_after["status"], "approved")
+        self.assertEqual(loan_after["balanceCents"], 60_000)
+        self.assertEqual(self.find_account(after, "Everyday Checking")["balanceCents"], funded)
+        self.assertEqual(self.find_account(after, "Everyday Checking")["availableCents"], funded)
+        self.assertTrue(any(n["title"] == "Loan payment not completed" for n in after["notifications"]))
+        self.assert_neutral_notifications(after)
 
     def test_audit_log_records_admin_actions(self):
         admin = self.admin()

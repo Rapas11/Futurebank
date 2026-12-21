@@ -16,6 +16,8 @@
     loans: [],
     notifications: [],
     support: [],
+    supportOnline: false,
+    supportUnread: 0,
     deposits: [],
     externalAccounts: [],
     budgets: [],
@@ -271,6 +273,8 @@
     state.loans = data.loans || [];
     state.notifications = data.notifications || [];
     state.support = data.support || [];
+    state.supportOnline = Boolean(data.supportOnline);
+    state.supportUnread = Number(data.supportUnread || 0);
     state.deposits = data.deposits || [];
     state.externalAccounts = data.externalAccounts || [];
     state.budgets = data.budgets || [];
@@ -290,14 +294,23 @@
   const beneficiaryById = (id) => state.beneficiaries.find((b) => b.id === Number(id)) || null;
 
   const isFrozen = (account) => account && account.status !== 'active';
+  const accountAvailable = (account) => {
+    if (!account) return 0;
+    if (account.availableCents != null) return Number(account.availableCents) || 0;
+    return Math.max(0, Number(account.balanceCents || 0) - Number(account.heldCents || 0));
+  };
 
   function accountFoot(a) {
     if (a.type === 'card') {
       const limit = Number(a.creditLimitCents || 0);
       return `Available credit <span class="amount">${usd(Math.max(0, limit + Number(a.balanceCents || 0)))}</span>`;
     }
-    if (a.type === 'savings') return esc(a.meta || 'Savings');
-    return `Available <span class="amount">${usd(Math.max(0, Number(a.balanceCents || 0)))}</span>`;
+    const held = Number(a.heldCents || 0);
+    if (a.type === 'savings') {
+      const meta = a.meta ? `<span data-i18n-skip>${esc(a.meta)}</span>` : 'Savings';
+      return `${meta}${held > 0 ? ` · <span class="amount">${usd(held)}</span> pending` : ''}`;
+    }
+    return `Available <span class="amount">${usd(Math.max(0, accountAvailable(a)))}</span>${held > 0 ? ` · <span class="amount">${usd(held)}</span> pending` : ''}`;
   }
 
   function accountStatusBadge(a) {
@@ -355,8 +368,8 @@
     if (depositMeta) {
       const pending = pendingDeposits();
       depositMeta.textContent = pending
-        ? i18nCount('pendingReview', pending, `${pending} awaiting review`)
-        : 'Submit a check for review';
+        ? i18nCount('pendingDeposits', pending, `${pending} pending`)
+        : 'Submit a check';
     }
     const alertMeta = document.getElementById('alertMeta');
     if (alertMeta) {
@@ -395,7 +408,7 @@
           return `
             <article class="acct ${info.acct}${isFrozen(a) ? ' acct--frozen' : ''}">
               <div class="acct__top">
-                <span class="acct__name">${esc(a.name)}${accountStatusBadge(a)}</span>
+                <span class="acct__name"><span data-i18n-skip>${esc(a.name)}</span>${accountStatusBadge(a)}</span>
                 <span class="acct__num">${esc(accountNumberLabel(a.accountNumber))}</span>
               </div>
               <p class="acct__bal amount">${money(a.balanceCents)}</p>
@@ -419,7 +432,7 @@
               <button class="row" data-sheet="accounts">
                 <span class="row__ic ${info.rowIc}"><svg class="icon"><use href="#${info.icon}"/></svg></span>
                 <span class="row__main">
-                  <span class="row__name">${esc(a.name)}</span>
+                  <span class="row__name" data-i18n-skip>${esc(a.name)}</span>
                   <span class="row__meta">${esc(accountNumberLabel(a.accountNumber))}${a.meta ? ' · ' + esc(a.meta) : ''}${accountStatusBadge(a)}</span>
                 </span>
                 <span class="row__amt amount">${money(a.balanceCents)}</span>
@@ -559,7 +572,7 @@
           <div class="row row--static">
             <span class="row__ic row__ic--soft" style="--av:${colors.ic};--av-tx:${colors.icTx}">${esc(initials(p.name))}</span>
             <span class="row__main">
-              <span class="row__name">${esc(p.name)}</span>
+              <span class="row__name" data-i18n-skip>${esc(p.name)}</span>
               <span class="row__meta">${esc(p.category)} · ${p.autopay ? 'Auto-pay on' : 'Auto-pay off'}${p.accountRef ? ' · ' + esc(p.accountRef) : ''}</span>
             </span>
             <button class="pill" data-sheet="pay" data-payee-id="${p.id}">Pay</button>
@@ -583,7 +596,7 @@
           <div class="row row--static">
             <span class="row__ic"><svg class="icon"><use href="#i-calendar"/></svg></span>
             <span class="row__main">
-              <span class="row__name">${esc(s.payeeName)}</span>
+              <span class="row__name" data-i18n-skip>${esc(s.payeeName)}</span>
               <span class="row__meta">${esc(dateOnly(s.nextDate))} · ${s.cadence === 'monthly' ? 'Monthly' : 'One time'}${account ? ' · ' + esc(account.name) : ''}</span>
             </span>
             <span class="row__amt amount">${usd(s.amountCents)}</span>
@@ -606,9 +619,9 @@
         <div class="row row--static">
           <span class="row__ic"><svg class="icon"><use href="#i-swap"/></svg></span>
           <span class="row__main">
-            <span class="row__name">${esc(w.recipientName)} <span class="badge">${label[w.status] || w.status}</span></span>
+            <span class="row__name"><span data-i18n-skip>${esc(w.recipientName)}</span> <span class="badge">${label[w.status] || w.status}</span></span>
             <span class="row__meta">${esc(w.bankName)} ••${esc(w.accountLast4)} · ${esc(whenLabel(w.createdAt))}</span>
-            ${w.purpose ? `<span class="row__meta">${esc(w.purpose)}</span>` : ''}
+            ${w.purpose ? `<span class="row__meta" data-i18n-skip>${esc(w.purpose)}</span>` : ''}
           </span>
           <span class="row__amt amount">${usd(w.amountCents)}</span>
           ${w.status === 'pending' ? `<button class="link" data-action="cancel-wire" data-id="${w.id}">Cancel</button>` : ''}
@@ -624,7 +637,7 @@
       return;
     }
     const label = {
-      pending: 'Pending', approved: 'Active', declined: 'Declined',
+      pending: 'Pending', approved: 'Active', declined: 'Not completed',
       cancelled: 'Cancelled', repaid: 'Repaid',
     };
     el.innerHTML = state.loans.map((l) => {
@@ -635,7 +648,7 @@
         <div class="row row--static">
           <span class="row__ic"><svg class="icon"><use href="#i-cash"/></svg></span>
           <span class="row__main">
-            <span class="row__name">${esc(l.purpose || 'Loan')} <span class="badge">${label[l.status] || l.status}</span></span>
+            <span class="row__name"><span data-i18n-skip>${esc(l.purpose || 'Loan')}</span> <span class="badge">${label[l.status] || l.status}</span></span>
             <span class="row__meta">${meta}</span>
             ${open ? `<span class="row__meta">Balance ${usd(l.balanceCents)}${l.nextDueAt ? ` · next payment ${dateOnly(l.nextDueAt)}` : ''}</span>` : ''}
           </span>
@@ -662,7 +675,7 @@
       const now = new Date();
       const daysLeft = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate();
       let chip = '';
-      let message = 'Set category limits to track spending from your posted transactions.';
+      let message = 'Set category limits to track spending from your transactions.';
       if (totalLimit) {
         const over = spent > totalLimit;
         chip = `<span class="chip ${over ? 'chip--red' : 'chip--green'}">${over ? 'Over budget' : pct > 85 ? 'Close to limit' : 'On track'}</span>`;
@@ -684,7 +697,7 @@
           const width = b.limitCents ? Math.min(100, Math.round((used / b.limitCents) * 100)) : 0;
           return `
             <li>
-              <div class="cats__top"><span>${esc(b.category)}</span><span><b class="amount">${usd(used)}</b> / <span class="amount">${usd(b.limitCents)}</span></span></div>
+              <div class="cats__top"><span data-i18n-skip>${esc(b.category)}</span><span><b class="amount">${usd(used)}</b> / <span class="amount">${usd(b.limitCents)}</span></span></div>
               <div class="meter"><span style="width:${width}%"></span></div>
             </li>`;
         }).join('');
@@ -704,7 +717,7 @@
             <li>
               <span class="date-chip"><b>${day}</b>${month}</span>
               <span class="row__main">
-                <span class="row__name">${esc(s.payeeName)}</span>
+                <span class="row__name" data-i18n-skip>${esc(s.payeeName)}</span>
                 <span class="row__meta">${s.cadence === 'monthly' ? 'Monthly' : 'One time'} · from ${esc((accountById(s.accountId) || {}).name || 'account')}</span>
               </span>
               <span class="row__amt amount">${usd(s.amountCents)}</span>
@@ -764,13 +777,13 @@
         if (cardStatus) cardStatus.textContent = '';
         if (request && request.status === 'pending') {
           cardBody.innerHTML = `
-            <p class="empty">Your card request is being reviewed.</p>
-            <p class="goal__note">${esc(cardBrandLabel(request.brand))} card for ${esc(request.cardholderName)} · ${esc(whenLabel(request.createdAt))}</p>
+            <p class="empty">Your card request is processing.</p>
+            <p class="goal__note">${esc(cardBrandLabel(request.brand))} card for <span data-i18n-skip>${esc(request.cardholderName)}</span> · ${esc(whenLabel(request.createdAt))}</p>
             <button class="btn btn--ghost btn--wide" style="margin-top:12px" data-action="cancel-card-request" data-id="${request.id}">Withdraw request</button>`;
         } else {
           const declined = request && request.status === 'declined';
           cardBody.innerHTML = `
-            <p class="empty">${declined ? 'Your last card request was not approved.' : 'No card yet.'}</p>
+            <p class="empty">${declined ? 'Your last card request was not completed.' : 'No card yet.'}</p>
             <button class="btn btn--primary btn--wide" style="margin-top:12px" data-sheet="card-request">Request a card</button>`;
         }
       } else {
@@ -782,10 +795,10 @@
           <div class="card-visual card-visual--${esc(card.cardBrand || 'other')}">
             <span class="card-visual__brand">${esc(cardBrandLabel(card.cardBrand))}</span>
             <span class="card-visual__num">•••• •••• •••• ${esc(card.last4)}</span>
-            <span class="card-visual__holder">${esc(card.cardholderName || state.user.name)}</span>
+            <span class="card-visual__holder" data-i18n-skip>${esc(card.cardholderName || state.user.name)}</span>
             <span class="card-visual__exp">${esc(card.cardExpiry || '—')}</span>
           </div>
-          <p class="offer__desc">${esc(card.name)}${card.meta ? ' · ' + esc(card.meta) : ''}</p>
+          <p class="offer__desc" data-i18n-skip>${esc(card.name)}${card.meta ? ' · ' + esc(card.meta) : ''}</p>
           ${limit
             ? `<div class="meter meter--lg"><span style="width:${pct}%"></span></div>
                <p class="goal__note"><span class="amount">${usd(used)}</span> of <span class="amount">${usd(limit)}</span> credit used</p>`
@@ -810,6 +823,7 @@
     renderLoans();
     renderPlan();
     renderOffers();
+    renderSupportBadge();
   }
 
   // ----------------------------------------------------------------- sheet
@@ -819,6 +833,11 @@
     if (!build) return;
     activeSheet = { key, data: data || {} };
     openSheetContent(build(data || {}));
+    if (key === 'support') {
+      startSupportPoll();
+      markSupportRead();
+      pollSupport();
+    }
   }
 
   function refreshSheet() {
@@ -918,7 +937,14 @@
 
   function accountOptions(accounts, selected) {
     return accounts.map((a) => `
-      <option value="${a.id}"${Number(selected) === a.id ? ' selected' : ''}>${esc(a.name)} ••${esc(a.last4)} — ${money(a.balanceCents)}</option>`).join('');
+      <option value="${a.id}"${Number(selected) === a.id ? ' selected' : ''}>${esc(a.name)} ••${esc(a.last4)} — ${money(accountAvailable(a))}</option>`).join('');
+  }
+
+  function depositStatusLabel(status) {
+    if (status === 'approved') return 'Cleared';
+    if (status === 'rejected') return 'Not completed';
+    if (status === 'pending') return 'Pending';
+    return status;
   }
 
   function noAccountMessage() {
@@ -1003,7 +1029,7 @@
               <span>Purpose</span>
               <input name="purpose" placeholder="What is the loan for?" autocomplete="off" maxlength="120" required>
             </label>
-            <p class="fine" style="text-align:left">0% interest. Your monthly payment is the amount divided by the term. Funds are added to your account once the request is approved.</p>
+            <p class="fine" style="text-align:left">0% interest. Your monthly payment is the amount divided by the term. Funds are added to your account after the loan is set up.</p>
             <p class="form-error" role="alert" hidden></p>
             <button class="btn btn--primary" type="submit">Request loan</button>
           </form>`,
@@ -1043,7 +1069,7 @@
             <p class="form-error" role="alert" hidden></p>
             ${pinField()}
             <button class="btn btn--primary" type="submit">Pay ${usd(Math.min(loan.monthlyPaymentCents, loan.balanceCents))}</button>
-            <p class="fine">The payment comes out of ${esc(account ? account.name : 'your account')} right away.</p>
+            <p class="fine" data-i18n-skip>${esc(i18nText('loanRepayNote', { account: account ? account.name : i18nText('loanRepayAccount', {}, 'your account') }, `The payment comes out of ${account ? account.name : 'your account'} once it is processed.`))}</p>
           </form>`,
       };
     },
@@ -1059,7 +1085,7 @@
               <li>
                 <span class="row__ic ${info.rowIc}"><svg class="icon" aria-hidden="true"><use href="#${info.icon}"/></svg></span>
                 <span class="row__main">
-                  <span class="row__name">${esc(a.name)}</span>
+                  <span class="row__name" data-i18n-skip>${esc(a.name)}</span>
                   <span class="row__meta">${esc(accountNumberLabel(a.accountNumber))} · ${esc(info.label)}${a.meta ? ' · ' + esc(a.meta) : ''}${accountStatusBadge(a)}</span>
                   <span class="row__meta"><button class="link" type="button" data-action="copy-account" data-number="${esc(a.accountNumber)}">Copy account number</button></span>
                 </span>
@@ -1130,8 +1156,8 @@
               </div>
             </label>
             ${pinField()}
-            <button class="btn btn--primary" type="submit">Transfer now</button>
-            <p class="fine">Transfers between your accounts are instant and free. They update your ledger balances.</p>
+            <button class="btn btn--primary" type="submit">Transfer money</button>
+            <p class="fine">Transfers between your accounts are free. A transfer is pending until it clears.</p>
           </form>`,
       };
     },
@@ -1223,7 +1249,7 @@
             <p class="form-error" role="alert" hidden></p>
             ${pinField()}
             <button class="btn btn--primary" type="submit">Send</button>
-            <p class="fine">Every transfer is reviewed before money leaves your account. You can cancel it while it is pending.</p>
+            <p class="fine">Transfers are processed securely. You can cancel a transfer while it is pending.</p>
           </form>`,
       };
     },
@@ -1280,7 +1306,7 @@
             </label>
             ${pinField()}
             <button class="btn btn--primary" type="submit">Send money</button>
-            <p class="fine">Send to another Futurebank customer by the email on their account. The money leaves your account and arrives in theirs instantly.</p>
+            <p class="fine">Send to another Futurebank customer by the email on their account. The transfer is pending until it clears.</p>
           </form>`,
       };
     },
@@ -1324,7 +1350,7 @@
             </label>
             ${pinField()}
             <button class="btn btn--primary" type="submit">Pay now</button>
-            <p class="fine">Payments post to your account immediately.</p>
+            <p class="fine">Bill payments are pending until they clear on your account.</p>
           </form>`,
       };
     },
@@ -1356,7 +1382,7 @@
             </label>
             ${pinField()}
             <button class="btn btn--primary" type="submit">Submit deposit</button>
-            <p class="fine">Deposits are reviewed before the funds are released to your account.</p>
+            <p class="fine">Deposits are pending until the funds are added to your account.</p>
           </form>`,
       };
     },
@@ -1484,7 +1510,7 @@
           <p class="form-error" role="alert" hidden></p>
           ${pinField()}
           <button class="btn btn--primary" type="submit">Schedule payment</button>
-          <p class="fine">Payments post automatically when due if the account has enough money.</p>
+          <p class="fine">Due payments are processed automatically when your account has enough money.</p>
         </form>`,
     }),
 
@@ -1511,7 +1537,7 @@
                 <li>
                   <span class="row row--static">
                     <span class="row__main">
-                      <span class="row__name">${esc(a.name)}</span>
+                      <span class="row__name" data-i18n-skip>${esc(a.name)}</span>
                       <span class="row__meta">${esc(accountNumberLabel(a.accountNumber))}</span>
                     </span>
                     <button class="pill" type="button" data-action="copy-account" data-number="${esc(a.accountNumber)}">Copy</button>
@@ -1560,14 +1586,14 @@
       kicker: 'Documents',
       title: 'Statements',
       body: state.accounts.length ? `
-        <p class="fine">Download a CSV of every posted transaction on an account. Your browser saves it as a file.</p>
+        <p class="fine">Download a CSV of every completed transaction on an account. Your browser saves it as a file.</p>
         <ul class="rows" style="margin-top:12px">
           ${state.accounts.map((a) => `
             <li>
               <div class="row row--static">
                 <span class="row__ic"><svg class="icon"><use href="#i-doc"/></svg></span>
                 <span class="row__main">
-                  <span class="row__name">${esc(a.name)} · ${esc(accountNumberLabel(a.accountNumber))}</span>
+                  <span class="row__name" data-i18n-skip>${esc(a.name)} · ${esc(accountNumberLabel(a.accountNumber))}</span>
                   <span class="row__meta">${i18nCount('transactions', state.transactions.filter((t) => t.accountId === a.id).length, `${state.transactions.filter((t) => t.accountId === a.id).length} transactions`)}</span>
                 </span>
                 <a class="pill" href="/api/customer/statements.csv?accountId=${a.id}" download>Download</a>
@@ -1588,8 +1614,8 @@
                 <div class="row row--static">
                   <span class="row__ic row__ic--soft">${esc(initials(e.bankName))}</span>
                   <span class="row__main">
-                    <span class="row__name">${esc(e.bankName)} ••${esc(e.accountLast4)}</span>
-                    <span class="row__meta">${esc(e.nickname || 'Linked account')}</span>
+                    <span class="row__name" data-i18n-skip>${esc(e.bankName)} ••${esc(e.accountLast4)}</span>
+                    <span class="row__meta">${e.nickname ? `<span data-i18n-skip>${esc(e.nickname)}</span>` : 'Linked account'}</span>
                   </span>
                   <button class="link" data-action="delete-external" data-id="${e.id}">Remove</button>
                 </div>
@@ -1650,9 +1676,9 @@
                   <span class="row__ic"><svg class="icon"><use href="#i-camera"/></svg></span>
                   <span class="row__main">
                     <span class="row__name">${usd(d.amountCents)} · ${esc((accountById(d.accountId) || {}).name || d.accountName || 'Account')}</span>
-                    <span class="row__meta">${esc(d.checkNumber ? `Check ••${d.checkNumber} · ` : '')}${esc(whenLabel(d.createdAt))} · ${esc(d.status)}</span>
+                    <span class="row__meta">${esc(d.checkNumber ? `Check ••${d.checkNumber} · ` : '')}${esc(whenLabel(d.createdAt))} · ${esc(depositStatusLabel(d.status))}</span>
                   </span>
-                  <span class="badge">${esc(d.status)}</span>
+                  <span class="badge">${esc(depositStatusLabel(d.status))}</span>
                 </div>
               </li>`).join('')}
           </ul>` : '<p class="empty">No deposits submitted.</p>'}`,
@@ -1661,33 +1687,6 @@
     support: () => {
       const open = state.support.filter((t) => t.status !== 'closed');
       const past = state.support.filter((t) => t.status === 'closed');
-      const thread = (t) => `
-        <article class="ticket">
-          <header class="ticket__head">
-            <span class="ticket__subject">${esc(t.subject)}</span>
-            <span class="badge">${esc(t.status)}</span>
-          </header>
-          <ol class="thread">
-            ${(t.messages || [{ author: 'customer', body: t.body, createdAt: t.createdAt }]).map((m) => `
-              <li class="thread__msg thread__msg--${m.author === 'support' ? 'support' : 'customer'}">
-                ${m.author === 'support' ? '<span class="thread__avatar" aria-hidden="true"><svg class="icon"><use href="#i-mark"/></svg></span>' : ''}
-                <span class="thread__bubble">
-                  <span class="thread__who">${m.author === 'support' ? 'Customer care' : 'You'}</span>
-                  <span class="thread__body">${esc(m.body)}</span>
-                  <span class="thread__when">${esc(whenLabel(m.createdAt))}</span>
-                </span>
-              </li>`).join('')}
-          </ol>
-          ${t.status !== 'closed' ? `
-            <form class="thread__form" data-form="support-reply" novalidate>
-              <input type="hidden" name="id" value="${t.id}">
-              <input name="body" placeholder="Write a message" maxlength="2000" required aria-label="Write a message">
-              <button class="btn btn--primary thread__send" type="submit" aria-label="Send message">
-                <svg class="icon"><use href="#i-send"/></svg>
-              </button>
-            </form>
-            <p class="form-error" role="alert" hidden></p>` : ''}
-        </article>`;
       return {
         kicker: 'Help centre',
         title: 'Support',
@@ -1696,7 +1695,7 @@
             <span class="support-hero__ic"><svg class="icon"><use href="#i-chat"/></svg></span>
             <span class="support-hero__main">
               <strong>Chat with customer care</strong>
-              <span class="support-hero__status"><i aria-hidden="true"></i> Online · replies in a few minutes</span>
+              <span class="support-hero__status" id="supportStatus">${supportStatusHtml()}</span>
             </span>
           </div>
 
@@ -1704,11 +1703,11 @@
             <h3 class="faq__title">Common questions</h3>
             <details class="faq__item">
               <summary>How do I move money between my accounts?</summary>
-              <p>Open Pay, choose Transfer between accounts, pick the two accounts and the amount. Transfers post instantly.</p>
+              <p>Open Pay, choose Transfer between accounts, pick the two accounts and the amount. Transfers are pending until they clear.</p>
             </details>
             <details class="faq__item">
               <summary>How long does a mobile deposit take?</summary>
-              <p>A deposit stays pending until it is reviewed. Once approved, the amount appears in your available balance.</p>
+              <p>A deposit stays pending until it clears. Once cleared, the amount appears in your available balance.</p>
             </details>
             <details class="faq__item">
               <summary>How do I send money to someone?</summary>
@@ -1716,7 +1715,7 @@
             </details>
             <details class="faq__item">
               <summary>Why is an account frozen?</summary>
-              <p>A frozen account cannot move money. Message us below and we will review and unfreeze it.</p>
+              <p>A frozen account cannot move money. Message us below and we will help unfreeze it.</p>
             </details>
             <details class="faq__item">
               <summary>How do I change my password?</summary>
@@ -1727,7 +1726,7 @@
           ${open.length ? `
             <div class="tickets">
               <h3 class="faq__title">Your conversation</h3>
-              ${open.map(thread).join('')}
+              ${open.map(supportThread).join('')}
             </div>` : `
             <div class="chat-start">
               <h3 class="faq__title">Start a conversation</h3>
@@ -1749,7 +1748,7 @@
           ${past.length ? `
             <div class="tickets tickets--past">
               <h3 class="faq__title">Past conversations</h3>
-              ${past.map(thread).join('')}
+              ${past.map(supportThread).join('')}
             </div>` : ''}`,
       };
     },
@@ -1780,7 +1779,7 @@
           ${state.budgets.length ? state.budgets.map((b) => `
             <div class="row row--static">
               <span class="row__main">
-                <span class="row__name">${esc(b.category)}</span>
+                <span class="row__name" data-i18n-skip>${esc(b.category)}</span>
                 <span class="row__meta">${usd(b.limitCents)} per month</span>
               </span>
               <button class="link" data-action="delete-budget" data-category="${esc(b.category)}">Remove</button>
@@ -1882,6 +1881,171 @@
     }),
   };
 
+  // ------------------------------------------------------------ live support
+
+  function supportStatusHtml() {
+    const online = Boolean(state.supportOnline);
+    return `<i aria-hidden="true"${online ? ' class="is-online"' : ''}></i> ${
+      online ? 'Online now' : 'Away · we reply here'
+    }`;
+  }
+
+  function supportSignature(ticket) {
+    return JSON.stringify([
+      ticket.status,
+      (ticket.messages || []).map((m) => [m.author, m.body, m.createdAt, m.readAt || '']),
+      ticket.typing ? [Boolean(ticket.typing.support), Boolean(ticket.typing.customer)] : null,
+    ]);
+  }
+
+  function threadMessages(ticket) {
+    const messages = ticket.messages || [
+      { author: 'customer', body: ticket.body, createdAt: ticket.createdAt },
+    ];
+    return messages
+      .map((m) => `
+        <li class="thread__msg thread__msg--${m.author === 'support' ? 'support' : 'customer'}">
+          ${m.author === 'support' ? '<span class="thread__avatar" aria-hidden="true"><svg class="icon"><use href="#i-mark"/></svg></span>' : ''}
+          <span class="thread__bubble">
+            <span class="thread__who">${m.author === 'support' ? 'Customer care' : 'You'}</span>
+            <span class="thread__body" data-i18n-skip>${esc(m.body)}</span>
+            <span class="thread__when">${esc(whenLabel(m.createdAt))}${
+              m.author === 'customer'
+                ? ` · <span class="thread__state${m.readAt ? ' is-read' : ''}">${m.readAt ? 'Read' : 'Delivered'}</span>`
+                : ''
+            }</span>
+          </span>
+        </li>`)
+      .join('');
+  }
+
+  function supportThread(ticket) {
+    const signature = supportSignature(ticket);
+    return `
+      <article class="ticket" data-ticket="${ticket.id}" data-signature="${esc(signature)}">
+        <header class="ticket__head">
+          <span class="ticket__subject" data-i18n-skip>${esc(ticket.subject)}</span>
+          <span class="badge" data-badge="${ticket.id}">${esc(ticket.status)}</span>
+        </header>
+        <ol class="thread" data-thread="${ticket.id}">${threadMessages(ticket)}</ol>
+        <p class="thread__typing" data-typing="${ticket.id}" hidden>
+          <span class="thread__dots" aria-hidden="true"><i></i><i></i><i></i></span> Customer care is typing…
+        </p>
+        ${ticket.status !== 'closed' ? `
+          <form class="thread__form" data-form="support-reply" data-ticket-form="${ticket.id}" novalidate>
+            <input type="hidden" name="id" value="${ticket.id}">
+            <input name="body" placeholder="Write a message" maxlength="2000" required aria-label="Write a message">
+            <button class="btn btn--primary thread__send" type="submit" aria-label="Send message">
+              <svg class="icon"><use href="#i-send"/></svg>
+            </button>
+          </form>
+          <p class="form-error" role="alert" hidden></p>` : ''}
+      </article>`;
+  }
+
+  let supportTimer = 0;
+  let supportBusy = false;
+  let supportLastPoll = 0;
+  const typingSentAt = new Map();
+
+  function renderSupportBadge() {
+    const fab = document.getElementById('chatFab');
+    if (!fab) return;
+    const count = Number(state.supportUnread || 0);
+    let badge = fab.querySelector('.chat-fab__badge');
+    fab.classList.toggle('has-unread', count > 0);
+    if (count > 0) {
+      if (!badge) {
+        badge = document.createElement('span');
+        badge.className = 'chat-fab__badge';
+        fab.appendChild(badge);
+      }
+      badge.textContent = count > 9 ? '9+' : String(count);
+    } else if (badge) {
+      badge.remove();
+    }
+  }
+
+  function updateSupportSheet() {
+    if (!activeSheet || activeSheet.key !== 'support') return;
+    const statusEl = document.getElementById('supportStatus');
+    if (statusEl) statusEl.innerHTML = supportStatusHtml();
+    const scroller = sheetBody;
+    const nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 140;
+    state.support.forEach((ticket) => {
+      const article = sheetBody.querySelector(`[data-ticket="${ticket.id}"]`);
+      if (!article) return;
+      const signature = supportSignature(ticket);
+      if (article.dataset.signature === signature) return;
+      article.dataset.signature = signature;
+      const list = article.querySelector('[data-thread]');
+      if (list) list.innerHTML = threadMessages(ticket);
+      const badge = article.querySelector('[data-badge]');
+      if (badge) badge.textContent = ticket.status;
+      const typing = article.querySelector('[data-typing]');
+      if (typing) typing.hidden = !(ticket.typing && ticket.typing.support);
+    });
+    if (nearBottom) scroller.scrollTop = scroller.scrollHeight;
+  }
+
+  async function markSupportRead() {
+    const pending = state.support.filter(
+      (ticket) => ticket.status !== 'closed' && Number(ticket.unread || 0) > 0,
+    );
+    if (!pending.length) return;
+    await Promise.all(
+      pending.map((ticket) => {
+        const seen = (ticket.messages || []).filter((m) => m.author === 'support');
+        const through = seen.length ? seen[seen.length - 1].createdAt : '';
+        return api(`/api/customer/support/${ticket.id}/read`, {
+          method: 'POST',
+          body: through ? { through } : {},
+        }).catch(() => null);
+      }),
+    );
+    state.support.forEach((ticket) => {
+      ticket.unread = 0;
+    });
+    state.supportUnread = 0;
+    renderSupportBadge();
+  }
+
+  async function pollSupport() {
+    if (supportBusy) return;
+    const open = Boolean(activeSheet && activeSheet.key === 'support');
+    if (!open) {
+      if (activeSheet) return;
+      if (Date.now() - supportLastPoll < 10000) return;
+    }
+    supportBusy = true;
+    supportLastPoll = Date.now();
+    try {
+      const data = await api('/api/customer/support');
+      state.support = data.tickets || [];
+      state.supportOnline = Boolean(data.online);
+      state.supportUnread = Number(data.unread || 0);
+      if (open) {
+        updateSupportSheet();
+        if (state.supportUnread > 0) markSupportRead();
+      }
+      renderSupportBadge();
+    } catch (err) {
+      // Keep the last good conversation; the next poll retries.
+    } finally {
+      supportBusy = false;
+    }
+  }
+
+  function startSupportPoll() {
+    if (supportTimer) return;
+    supportTimer = window.setInterval(pollSupport, 3000);
+  }
+
+  function stopSupportPoll() {
+    if (supportTimer) window.clearInterval(supportTimer);
+    supportTimer = 0;
+  }
+
   // --------------------------------------------------------------- details
 
   function openTransaction(btn) {
@@ -1903,9 +2067,9 @@
         <dl class="facts">
           <div><dt>Status</dt><dd>${esc(t.status === 'pending' ? 'Pending' : 'Completed')}</dd></div>
           <div><dt>Category</dt><dd>${esc(t.category || 'General')}</dd></div>
-          <div><dt>Account</dt><dd>${esc(account ? `${account.name} · ${accountNumberLabel(account.accountNumber)}` : 'Account')}</dd></div>
-          ${t.counterparty ? `<div><dt>${esc(Number(t.amountCents) > 0 ? 'From' : 'To')}</dt><dd>${esc(t.counterparty)}</dd></div>` : ''}
-          <div><dt>Reference</dt><dd>${esc(t.reference || '—')}</dd></div>
+          <div><dt>Account</dt><dd>${account ? `<span data-i18n-skip>${esc(account.name)}</span> · ${esc(accountNumberLabel(account.accountNumber))}` : 'Account'}</dd></div>
+          ${t.counterparty ? `<div><dt>${esc(Number(t.amountCents) > 0 ? 'From' : 'To')}</dt><dd data-i18n-skip>${esc(t.counterparty)}</dd></div>` : ''}
+          <div><dt>Reference</dt><dd data-i18n-skip>${esc(t.reference || '—')}</dd></div>
         </dl>
         <button class="btn btn--ghost btn--wide" style="margin:0" data-sheet="support">Report an issue</button>
       `,
@@ -1933,7 +2097,7 @@
       setFormError(form, 'Choose the account to send from.');
       return;
     }
-    if (amount > Number(account.balanceCents || 0)) {
+    if (amount > accountAvailable(account)) {
       setFormError(form, 'That is more than the available balance.');
       return;
     }
@@ -1972,11 +2136,11 @@
       });
       await refresh();
       showSuccess(
-        'Transfer sent',
+        'Transfer pending',
         i18nText(
-          'wireSubmitted',
+          'wirePending',
           { amount: usd(amount), recipient: esc(recipientName) },
-          `${usd(amount)} to ${esc(recipientName)} is waiting for approval. You can cancel it while it is pending.`,
+          `${usd(amount)} to ${esc(recipientName)} is pending. You can cancel it while it is pending.`,
         ),
       );
     } catch (error) {
@@ -2022,8 +2186,12 @@
       });
       await refresh();
       showSuccess(
-        'Loan request sent',
-        `${usd(amount)} is waiting for approval. The money is added to ${esc(account.name)} once it is approved.`,
+        'Loan request received',
+        i18nText(
+          'loanSubmitted',
+          { amount: usd(amount), account: esc(account.name) },
+          `Your loan request for ${usd(amount)} is pending. The money will be added to ${esc(account.name)} once it is ready.`,
+        ),
       );
     } catch (err) {
       setFormError(form, err.message || 'The loan request could not be sent.');
@@ -2050,13 +2218,15 @@
       });
       await refresh();
       showSuccess(
-        'Loan payment posted',
-        result.loan && result.loan.status === 'repaid'
-          ? 'Your loan is fully repaid.'
-          : `${usd(result.amountCents)} was applied to your loan. ${usd(result.loan.balanceCents)} remains.`,
+        'Loan payment pending',
+        i18nText(
+          'loanRepayPending',
+          { amount: usd(result.amountCents) },
+          `Your loan payment of ${usd(result.amountCents)} is pending.`,
+        ),
       );
     } catch (err) {
-      setFormError(form, err.message || 'The payment could not be posted.');
+      setFormError(form, err.message || 'The payment could not be submitted.');
       button.disabled = false;
     }
   }
@@ -2099,7 +2269,7 @@
       setFormError(form, 'Choose two different accounts.');
       return;
     }
-    if (amount > Number(from.balanceCents || 0)) {
+    if (amount > accountAvailable(from)) {
       setFormError(form, 'That is more than the available balance.');
       return;
     }
@@ -2114,9 +2284,9 @@
         body: { fromId: from.id, toId: to.id, amountCents: amount, pin },
       });
       await refresh();
-      showSuccess('Transfer complete', i18nText('transferComplete', { amount: usd(amount), from: esc(from.name), to: esc(to.name) }, `${usd(amount)} moved from ${esc(from.name)} to ${esc(to.name)}. Your balances are updated.`));
+      showSuccess('Transfer pending', i18nText('transferPending', { amount: usd(amount), from: esc(from.name), to: esc(to.name) }, `Your transfer of ${usd(amount)} from ${esc(from.name)} to ${esc(to.name)} is pending.`));
     } catch (err) {
-      setFormError(form, err.message || 'The transfer could not be completed.');
+      setFormError(form, err.message || 'The transfer could not be submitted.');
       button.disabled = false;
     }
   }
@@ -2139,7 +2309,7 @@
       setFormError(form, 'Enter the customer email.');
       return;
     }
-    if (amount > Number(account.balanceCents || 0)) {
+    if (amount > accountAvailable(account)) {
       setFormError(form, 'That is more than the available balance.');
       return;
     }
@@ -2153,9 +2323,9 @@
         body: { accountId: account.id, amountCents: amount, email, note: String(data.note || '').trim(), pin },
       });
       await refresh();
-      showSuccess('Money sent', i18nText('moneySent', { amount: usd(amount), email: esc(email), account: esc(account.name) }, `${usd(amount)} was sent to ${esc(email)} from ${esc(account.name)}.`));
+      showSuccess('Transfer pending', i18nText('sendPending', { amount: usd(amount), email: esc(email), account: esc(account.name) }, `Your transfer of ${usd(amount)} to ${esc(email)} from ${esc(account.name)} is pending.`));
     } catch (err) {
-      setFormError(form, err.message || 'The transfer could not be completed.');
+      setFormError(form, err.message || 'The transfer could not be submitted.');
       button.disabled = false;
     }
   }
@@ -2178,7 +2348,7 @@
       setFormError(form, 'Choose a payee.');
       return;
     }
-    if (amount > Number(account.balanceCents || 0)) {
+    if (amount > accountAvailable(account)) {
       setFormError(form, 'That is more than the available balance.');
       return;
     }
@@ -2200,9 +2370,9 @@
         },
       });
       await refresh();
-      showSuccess('Payment posted', i18nText('paymentPosted', { amount: usd(amount), payee: esc(payee.name), account: esc(account.name) }, `${usd(amount)} was paid to ${esc(payee.name)} from ${esc(account.name)}.`));
+      showSuccess('Payment pending', i18nText('paymentPending', { amount: usd(amount), payee: esc(payee.name), account: esc(account.name) }, `Your payment of ${usd(amount)} to ${esc(payee.name)} from ${esc(account.name)} is pending.`));
     } catch (err) {
-      setFormError(form, err.message || 'The payment could not be completed.');
+      setFormError(form, err.message || 'The payment could not be submitted.');
       button.disabled = false;
     }
   }
@@ -2230,7 +2400,7 @@
         body: { accountId: account.id, amountCents: amount, checkNumber: String(data.checkNumber || '').trim(), pin },
       });
       await refresh();
-      showSuccess('Deposit submitted', i18nText('depositSubmitted', { amount: usd(amount), account: esc(account.name) }, `${usd(amount)} to ${esc(account.name)} is waiting for review.`));
+      showSuccess('Deposit pending', i18nText('depositPending', { amount: usd(amount), account: esc(account.name) }, `Your deposit of ${usd(amount)} to ${esc(account.name)} is pending.`));
     } catch (err) {
       setFormError(form, err.message || 'The deposit could not be submitted.');
       button.disabled = false;
@@ -2424,7 +2594,7 @@
         body: { points, accountId: Number(data.accountId), pin },
       });
       await refresh();
-      showSuccess('Rewards redeemed', i18nText('rewardsRedeemed', { points: i18nNumber(points), amount: usd(result.amountCents) }, `${i18nNumber(points)} points became ${usd(result.amountCents)} in your account.`));
+      showSuccess('Rewards pending', i18nText('rewardsPending', { points: i18nNumber(points), amount: usd(result.amountCents) }, `Your ${i18nNumber(points)} points for ${usd(result.amountCents)} are pending.`));
     } catch (err) {
       setFormError(form, err.message || 'The points could not be redeemed.');
       button.disabled = false;
@@ -2465,13 +2635,20 @@
     const button = form.querySelector('[type="submit"]');
     button.disabled = true;
     try {
+      const ticket = state.support.find((item) => String(item.id) === String(data.id));
+      const seen = ((ticket && ticket.messages) || []).filter((m) => m.author === 'support');
+      const through = seen.length ? seen[seen.length - 1].createdAt : '';
       await api(`/api/customer/support/${data.id}/messages`, {
         method: 'POST',
-        body: { body },
+        body: through ? { body, through } : { body },
       });
       await refresh();
-      refreshSheet();
-      toast('Message sent to support.');
+      updateSupportSheet();
+      form.reset();
+      button.disabled = false;
+      const input = form.querySelector('input[name="body"]');
+      if (input) input.focus();
+      toast('Message sent.');
     } catch (err) {
       setFormError(form, err.message || 'The message could not be sent.');
       button.disabled = false;
@@ -2522,7 +2699,7 @@
       setFormError(form, 'Choose an account.');
       return;
     }
-    if (amount > Number(account.balanceCents || 0)) {
+    if (amount > accountAvailable(account)) {
       setFormError(form, 'That is more than the available balance.');
       return;
     }
@@ -2536,9 +2713,9 @@
         body: { accountId: account.id, externalId: Number(data.externalId), amountCents: amount, pin },
       });
       await refresh();
-      showSuccess('Transfer sent', i18nText('transferSent', { amount: usd(amount), account: esc(account.name) }, `${usd(amount)} was sent from ${esc(account.name)} to the linked account.`));
+      showSuccess('Transfer pending', i18nText('externalPending', { amount: usd(amount), account: esc(account.name) }, `Your transfer of ${usd(amount)} from ${esc(account.name)} to the linked account is pending.`));
     } catch (err) {
-      setFormError(form, err.message || 'The transfer could not be completed.');
+      setFormError(form, err.message || 'The transfer could not be submitted.');
       button.disabled = false;
     }
   }
@@ -2927,6 +3104,16 @@
     else if (kind === 'pin') submitPin(form);
   });
 
+  document.addEventListener('input', (event) => {
+    const form = event.target.closest('[data-ticket-form]');
+    if (!form) return;
+    const id = Number(form.dataset.ticketForm);
+    const now = Date.now();
+    if (now - (typingSentAt.get(id) || 0) < 1500) return;
+    typingSentAt.set(id, now);
+    api(`/api/customer/support/${id}/typing`, { method: 'POST' }).catch(() => {});
+  });
+
   document.addEventListener('change', (event) => {
     const target = event.target;
     if (target.id === 'hideBalancesToggle') {
@@ -2985,6 +3172,7 @@
       return;
     }
     renderAll();
+    startSupportPoll();
     if (window.FBi18n) {
       if (state.user && state.user.language) {
         syncingLanguage = true;

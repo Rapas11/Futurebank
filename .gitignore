@@ -1,0 +1,22 @@
+# Dependencies and local Wrangler state
+node_modules/
+.wrangler/
+.dev.vars
+
+# Runtime databases and SQLite side files
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Packaged build/deploy archives
+*.zip
+
+# OS/editor noise
+.DS_Store
+*.log

@@ -84,6 +84,9 @@
         <button class="nav-item" data-view="wires">
           <svg class="icon"><use href="#a-list"/></svg><span>Wires</span>
         </button>
+        <button class="nav-item" data-view="payments">
+          <svg class="icon"><use href="#a-list"/></svg><span>Payments</span>
+        </button>
         <button class="nav-item" data-view="card-requests">
           <svg class="icon"><use href="#a-card"/></svg><span>Card requests</span>
         </button>
@@ -95,6 +98,7 @@
         </button>
         <button class="nav-item" data-view="support">
           <svg class="icon"><use href="#a-mail"/></svg><span>Support</span>
+          <span class="nav-badge" id="supportBadge" hidden></span>
         </button>
         <button class="nav-item" data-view="audit">
           <svg class="icon"><use href="#a-shield"/></svg><span>Audit log</span>
@@ -225,6 +229,16 @@
               <span class="muted-sm">Approve to send the money and post the transaction</span>
             </header>
             <div class="table-wrap" id="wireList"></div>
+          </section>
+        </section>
+
+        <section class="view" id="view-payments">
+          <section class="card">
+            <header class="card__head">
+              <h2>Payment requests</h2>
+              <span class="muted-sm">Approve to complete the hold and post the transaction</span>
+            </header>
+            <div class="table-wrap" id="moneyRequestList"></div>
           </section>
         </section>
 

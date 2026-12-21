@@ -1,0 +1,17 @@
+{
+  "name": "futurebank",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:migrate:local": "wrangler d1 migrations apply futurebank --local",
+    "db:migrate:remote": "wrangler d1 migrations apply futurebank --remote",
+    "test": "python3 -m unittest -v test_worker.py",
+    "test:python": "python3 -m unittest -v test_server.py"
+  },
+  "devDependencies": {
+    "wrangler": "^4.0.0"
+  }
+}

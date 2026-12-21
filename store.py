@@ -220,6 +220,7 @@ CREATE TABLE IF NOT EXISTS wire_requests (
     account_last4 TEXT NOT NULL,
     amount_cents INTEGER NOT NULL,
     memo TEXT NOT NULL DEFAULT '',
+    transaction_id INTEGER REFERENCES transactions(id) ON DELETE SET NULL,
     status TEXT NOT NULL DEFAULT 'pending'
         CHECK (status IN ('pending', 'sent', 'declined', 'cancelled')),
     created_at TEXT NOT NULL,
@@ -259,6 +260,32 @@ CREATE TABLE IF NOT EXISTS loans (
     decided_by INTEGER REFERENCES users(id)
 );
 
+CREATE TABLE IF NOT EXISTS money_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK (kind IN (
+        'transfer', 'payment', 'send', 'external', 'loan_repay', 'scheduled', 'rewards'
+    )),
+    account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+    to_account_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+    recipient_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+    external_account_id INTEGER REFERENCES external_accounts(id) ON DELETE SET NULL,
+    loan_id INTEGER REFERENCES loans(id) ON DELETE SET NULL,
+    amount_cents INTEGER NOT NULL DEFAULT 0,
+    points INTEGER NOT NULL DEFAULT 0,
+    description TEXT NOT NULL DEFAULT '',
+    category TEXT NOT NULL DEFAULT 'General',
+    counterparty TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'completed', 'declined', 'cancelled')),
+    transaction_id INTEGER REFERENCES transactions(id) ON DELETE SET NULL,
+    reference TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    decided_at TEXT,
+    decided_by INTEGER REFERENCES users(id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_accounts_user ON accounts(user_id);
 CREATE INDEX IF NOT EXISTS idx_txns_account ON transactions(account_id);
 CREATE INDEX IF NOT EXISTS idx_txns_occurred ON transactions(occurred_at DESC);
@@ -274,6 +301,8 @@ CREATE INDEX IF NOT EXISTS idx_wires_status ON wire_requests(status, created_at 
 CREATE INDEX IF NOT EXISTS idx_beneficiaries_user ON wire_beneficiaries(user_id, name);
 CREATE INDEX IF NOT EXISTS idx_loans_user ON loans(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_loans_status ON loans(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_money_requests_status ON money_requests(status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_money_requests_user ON money_requests(user_id, created_at DESC);
 """
 
 OFFERS = [
@@ -359,15 +388,93 @@ def add_month(moment: datetime) -> datetime:
     return moment.replace(year=year, month=month, day=day)
 
 
+def held_cents(conn: sqlite3.Connection, account_id: int) -> int:
+    held = conn.execute(
+        "SELECT COALESCE(SUM(-amount_cents), 0) FROM transactions "
+        "WHERE account_id = ? AND status = 'pending' AND amount_cents < 0",
+        (account_id,),
+    ).fetchone()[0]
+    return max(0, int(held or 0))
+
+
+def available_cents(conn: sqlite3.Connection, account_id: int) -> int:
+    row = conn.execute(
+        "SELECT balance_cents FROM accounts WHERE id = ?", (account_id,)
+    ).fetchone()
+    if not row:
+        return 0
+    return row["balance_cents"] - held_cents(conn, account_id)
+
+
+def create_pending_transaction(
+    conn: sqlite3.Connection,
+    account_id: int,
+    description: str,
+    category: str,
+    amount_cents: int,
+    counterparty: str = "",
+    created_by: int | None = None,
+    occurred_at: str | None = None,
+    reference: str | None = None,
+) -> tuple[int, str]:
+    now = occurred_at or iso_now()
+    ref = reference or new_reference()
+    txn_id = conn.execute(
+        "INSERT INTO transactions (account_id, description, category, amount_cents, status, "
+        "occurred_at, reference, counterparty, created_by, created_at) "
+        "VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)",
+        (
+            account_id, description[:100], category, amount_cents, now, ref,
+            counterparty, created_by, now,
+        ),
+    ).lastrowid
+    return txn_id, ref
+
+
+def create_money_request(
+    conn: sqlite3.Connection,
+    *,
+    user_id: int,
+    kind: str,
+    account_id: int | None,
+    amount_cents: int = 0,
+    points: int = 0,
+    description: str = "",
+    category: str = "General",
+    counterparty: str = "",
+    note: str = "",
+    to_account_id: int | None = None,
+    recipient_user_id: int | None = None,
+    external_account_id: int | None = None,
+    loan_id: int | None = None,
+    transaction_id: int | None = None,
+    reference: str = "",
+    created_at: str | None = None,
+) -> int:
+    now = created_at or iso_now()
+    return conn.execute(
+        "INSERT INTO money_requests (user_id, kind, account_id, to_account_id, "
+        "recipient_user_id, external_account_id, loan_id, amount_cents, points, "
+        "description, category, counterparty, note, status, transaction_id, reference, created_at) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)",
+        (
+            user_id, kind, account_id, to_account_id, recipient_user_id,
+            external_account_id, loan_id, amount_cents, points, description[:100],
+            category, counterparty, note, transaction_id, reference, now,
+        ),
+    ).lastrowid
+
+
 def run_due_payments(conn: sqlite3.Connection, user_id: int) -> list[sqlite3.Row]:
-    """Post scheduled payments that are due. Returns the rows that were paid."""
+    """Queue scheduled payments that are due as pending money requests."""
     now = utc_now()
     due = conn.execute(
         "SELECT * FROM scheduled_payments WHERE user_id = ? AND next_date <= ? ORDER BY next_date",
         (user_id, iso(now)),
     ).fetchall()
-    paid = []
+    processed = []
     for item in due:
+        processed.append(item)
         account = conn.execute(
             "SELECT * FROM accounts WHERE id = ? AND user_id = ?", (item["account_id"], user_id)
         ).fetchone()
@@ -383,7 +490,7 @@ def run_due_payments(conn: sqlite3.Connection, user_id: int) -> list[sqlite3.Row
                 "payment",
             )
             continue
-        if account["balance_cents"] < item["amount_cents"]:
+        if available_cents(conn, account["id"]) < item["amount_cents"]:
             conn.execute(
                 "UPDATE scheduled_payments SET next_date = ? WHERE id = ?",
                 (iso(now + timedelta(days=1)), item["id"]),
@@ -395,20 +502,29 @@ def run_due_payments(conn: sqlite3.Connection, user_id: int) -> list[sqlite3.Row
                 "payment",
             )
             continue
-        conn.execute(
-            "UPDATE accounts SET balance_cents = balance_cents - ?, updated_at = ? WHERE id = ?",
-            (item["amount_cents"], iso(now), account["id"]),
+        stamp = iso(now)
+        description = f"Scheduled payment to {item['payee_name']}"
+        txn_id, reference = create_pending_transaction(
+            conn, account["id"], description, "Bills", -item["amount_cents"],
+            counterparty=item["payee_name"], occurred_at=stamp,
         )
-        conn.execute(
-            "INSERT INTO transactions (account_id, description, category, amount_cents, status, "
-            "occurred_at, reference, counterparty, created_by, created_at) "
-            "VALUES (?, ?, 'Bills', ?, 'completed', ?, ?, ?, NULL, ?)",
-            (account["id"], f"Scheduled payment to {item['payee_name']}", -item["amount_cents"],
-             iso(now), new_reference(), item["payee_name"], iso(now)),
+        create_money_request(
+            conn,
+            user_id=user_id,
+            kind="scheduled",
+            account_id=account["id"],
+            amount_cents=item["amount_cents"],
+            description=description,
+            category="Bills",
+            counterparty=item["payee_name"],
+            transaction_id=txn_id,
+            reference=reference,
+            created_at=stamp,
         )
         notify(
-            conn, user_id, "Scheduled payment sent",
-            f"{item['amount_cents'] / 100:,.2f} was paid to {item['payee_name']} from {account['name']}.",
+            conn, user_id, "Scheduled payment pending",
+            f"{item['amount_cents'] / 100:,.2f} to {item['payee_name']} from {account['name']} "
+            "is processing.",
             "payment",
         )
         if item["cadence"] == "monthly":
@@ -418,8 +534,7 @@ def run_due_payments(conn: sqlite3.Connection, user_id: int) -> list[sqlite3.Row
             )
         else:
             conn.execute("DELETE FROM scheduled_payments WHERE id = ?", (item["id"],))
-        paid.append(item)
-    return paid
+    return processed
 
 
 def _ensure_columns(conn: sqlite3.Connection) -> None:
@@ -459,6 +574,11 @@ def _ensure_columns(conn: sqlite3.Connection) -> None:
             "swift_code": "TEXT NOT NULL DEFAULT ''",
             "purpose": "TEXT NOT NULL DEFAULT ''",
             "beneficiary_id": "INTEGER",
+            "transaction_id": "INTEGER",
+        },
+        "support_messages": {
+            "customer_read_at": "TEXT",
+            "support_read_at": "TEXT",
         },
     }
     for table, fields in additions.items():
@@ -522,7 +642,12 @@ def _rename_opening_balance(conn: sqlite3.Connection) -> None:
 def init_db(db_path: str | Path) -> None:
     conn = connect(db_path)
     try:
-        conn.execute("PRAGMA journal_mode = WAL")
+        # Use SQLite's rollback journal instead of WAL.  WAL needs shared-memory
+        # mmap of the -wal/-shm files, which is unreliable on network
+        # filesystems such as PythonAnywhere's NFS home directories and can
+        # make every request fail with "disk I/O error".  Rollback mode works
+        # on both local and NFS storage; this app's write volume is tiny.
+        conn.execute("PRAGMA journal_mode = DELETE")
         conn.executescript(SCHEMA)
         _ensure_columns(conn)
         _ensure_account_numbers(conn)

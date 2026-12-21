@@ -1630,6 +1630,33 @@ body.sheet-open { overflow: hidden; }
 .thread__msg--customer .thread__when { color: rgba(255, 255, 255, 0.78); }
 .thread__body { white-space: pre-wrap; word-break: break-word; }
 .thread__when { font-size: 10.5px; color: var(--muted-2); }
+.thread__state { white-space: nowrap; }
+.thread__state::before { content: '✓'; margin-right: 3px; }
+.thread__state.is-read::before { content: '✓✓'; }
+
+.thread__typing {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 8px 0 0;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.thread__typing[hidden] { display: none; }
+.thread__dots { display: inline-flex; gap: 3px; }
+.thread__dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--muted);
+  animation: thread-bounce 1.1s infinite ease-in-out;
+}
+.thread__dots i:nth-child(2) { animation-delay: 0.15s; }
+.thread__dots i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes thread-bounce {
+  0%, 60%, 100% { opacity: 0.35; transform: translateY(0); }
+  30% { opacity: 1; transform: translateY(-3px); }
+}
 
 .thread__form {
   display: flex;
@@ -1702,6 +1729,11 @@ body.sheet-open { overflow: hidden; }
   width: 7px;
   height: 7px;
   border-radius: 50%;
+  background: var(--muted-2);
+  box-shadow: 0 0 0 3px rgba(141, 153, 171, 0.16);
+}
+
+.support-hero__status i.is-online {
   background: #1f9d55;
   box-shadow: 0 0 0 3px rgba(31, 157, 85, 0.15);
 }
@@ -1732,6 +1764,25 @@ body.sheet-open { overflow: hidden; }
 
 .chat-fab .icon { width: 18px; height: 18px; }
 .chat-fab:active { transform: translateY(1px); }
+.chat-fab.has-unread { box-shadow: 0 10px 24px rgba(12, 20, 36, 0.22), 0 0 0 3px rgba(20, 104, 212, 0.18); }
+.chat-fab__badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  min-width: 21px;
+  height: 21px;
+  padding: 0 5px;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  border-radius: 999px;
+  border: 2px solid var(--surface);
+  background: #d64545;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1;
+}
 
 @media (min-width: 900px) {
   .chat-fab { bottom: 24px; }

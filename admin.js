@@ -127,8 +127,12 @@
     transactions: [],
     audit: [],
     support: [],
+    supportUnread: 0,
+    supportListSig: '',
+    openTicketId: null,
     deposits: [],
     wires: [],
+    moneyRequests: [],
     cardRequests: [],
     loans: [],
   };
@@ -154,6 +158,7 @@
     auditList: document.getElementById('auditList'),
     depositList: document.getElementById('depositList'),
     wireList: document.getElementById('wireList'),
+    moneyRequestList: document.getElementById('moneyRequestList'),
     cardRequestList: document.getElementById('cardRequestList'),
     loanList: document.getElementById('loanList'),
     supportList: document.getElementById('supportList'),
@@ -177,6 +182,7 @@
     cards: { title: 'Cards', eyebrow: 'Credit cards' },
     transactions: { title: 'Transactions', eyebrow: 'Money movement' },
     wires: { title: 'Wires', eyebrow: 'Outbound queue' },
+    payments: { title: 'Payments', eyebrow: 'Processing queue' },
     'card-requests': { title: 'Card requests', eyebrow: 'Review queue' },
     loans: { title: 'Loans', eyebrow: 'Review queue' },
     deposits: { title: 'Deposits', eyebrow: 'Review queue' },
@@ -198,7 +204,7 @@
 
   let lastFocus = null;
 
-  function openModal({ kicker = '', title = '', body = '' }) {
+  function openModal({ kicker = '', title = '', body = '', focus = '' }) {
     lastFocus = document.activeElement;
     els.modalKicker.textContent = kicker;
     els.modalTitle.textContent = title;
@@ -206,12 +212,14 @@
     els.modal.classList.add('is-open');
     els.modal.setAttribute('aria-hidden', 'false');
     document.body.style.overflow = 'hidden';
-    const target = els.modal.querySelector('input:not([type="hidden"]), select, textarea, button');
+    const target = (focus && els.modal.querySelector(focus))
+      || els.modal.querySelector('input:not([type="hidden"]), select, textarea, button');
     if (target) window.setTimeout(() => target.focus({ preventScroll: true }), 40);
   }
 
   function closeModal() {
     if (!els.modal.classList.contains('is-open')) return;
+    state.openTicketId = null;
     els.modal.classList.remove('is-open');
     els.modal.setAttribute('aria-hidden', 'true');
     els.modalBody.innerHTML = '';
@@ -310,6 +318,7 @@
       else if (name === 'cards') await loadCards();
       else if (name === 'transactions') await loadTransactions();
       else if (name === 'wires') await loadWires();
+      else if (name === 'payments') await loadMoneyRequests();
       else if (name === 'card-requests') await loadCardRequests();
       else if (name === 'loans') await loadLoans();
       else if (name === 'deposits') await loadDeposits();
@@ -351,7 +360,7 @@
       {
         label: 'Pending',
         value: String(pending),
-        foot: `${Number(stats.pendingDeposits || 0)} deposits · ${Number(stats.pendingWires || 0)} wires · ${Number(stats.pendingCardRequests || 0)} card requests · ${Number(stats.openTickets || 0)} tickets`,
+        foot: `${Number(stats.pendingDeposits || 0)} deposits · ${Number(stats.pendingMoneyRequests || 0)} payments · ${Number(stats.pendingWires || 0)} wires · ${Number(stats.pendingLoans || 0)} loans · ${Number(stats.pendingCardRequests || 0)} cards · ${Number(stats.openTickets || 0)} tickets`,
       },
     ];
     els.statGrid.innerHTML = cards.map((card) => `
@@ -1325,6 +1334,147 @@
     }
   }
 
+  // ------------------------------------------------------- payment requests
+
+  const MONEY_REQUEST_LABELS = {
+    transfer: 'Between accounts',
+    payment: 'Bill payment',
+    send: 'Customer transfer',
+    external: 'Linked account',
+    loan_repay: 'Loan payment',
+    scheduled: 'Scheduled payment',
+    rewards: 'Rewards',
+  };
+
+  function moneyRequestLabel(kind) {
+    return MONEY_REQUEST_LABELS[kind] || kind;
+  }
+
+  function moneyRequestDetail(r) {
+    if (r.kind === 'transfer') {
+      return `${r.toAccountName || 'Account'} ••${r.toAccountLast4 || ''}`;
+    }
+    if (r.kind === 'send') {
+      return `${r.recipientName || 'Customer'}${r.recipientEmail ? ` · ${r.recipientEmail}` : ''}`;
+    }
+    if (r.kind === 'external') {
+      return `${r.externalBankName || 'Linked bank'} ••${r.externalAccountLast4 || ''}`;
+    }
+    if (r.kind === 'rewards') {
+      return `${Number(r.points || 0).toLocaleString('en-US')} points`;
+    }
+    if (r.kind === 'loan_repay') {
+      return `Loan #${r.loanId}${r.loanBalanceCents != null ? ` · balance ${usd(r.loanBalanceCents)}` : ''}`;
+    }
+    return r.counterparty || '—';
+  }
+
+  async function loadMoneyRequests() {
+    const data = await api('/api/admin/money-requests');
+    state.moneyRequests = data.moneyRequests || [];
+    renderMoneyRequests();
+  }
+
+  function renderMoneyRequests() {
+    const rows = state.moneyRequests;
+    if (!rows.length) {
+      els.moneyRequestList.innerHTML = '<p class="table-empty">No payment requests yet.</p>';
+      return;
+    }
+    els.moneyRequestList.innerHTML = `
+      <table class="data">
+        <thead>
+          <tr><th>Customer</th><th>Type</th><th>From</th><th>Details</th><th>Amount</th><th>Status</th><th>Submitted</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          ${rows.map((r) => `
+            <tr>
+              <td>
+                <div class="cell-entity">
+                  <span class="entity-mark">${esc(initials(r.ownerName))}</span>
+                  <span class="cell-entity__main">
+                    <span class="cell-entity__name">${esc(r.ownerName)}</span>
+                    <span class="cell-entity__meta">${esc(r.ownerEmail || '')}</span>
+                  </span>
+                </div>
+              </td>
+              <td>${esc(moneyRequestLabel(r.kind))}</td>
+              <td>${esc(r.accountName || '—')}${r.accountLast4 ? ` ••${esc(r.accountLast4)}` : ''}</td>
+              <td>
+                <div class="cell-entity__main">
+                  <span class="cell-entity__name">${esc(moneyRequestDetail(r))}</span>
+                  <span class="cell-entity__meta">${esc(r.description || r.category || '')}${r.note ? ` · ${esc(r.note)}` : ''}</span>
+                </div>
+              </td>
+              <td class="money">${esc(usd(r.amountCents))}</td>
+              <td><span class="pill pill--${r.status === 'completed' ? 'active' : r.status === 'declined' || r.status === 'cancelled' ? 'suspended' : 'pending'}">${esc(r.status)}</span></td>
+              <td>${esc(dateTime(r.createdAt))}</td>
+              <td>
+                <div class="row-actions">
+                  ${r.status === 'pending' ? `
+                    <button type="button" data-action="money-request-decide" data-id="${r.id}" data-decision="approve">Approve</button>
+                    <button type="button" class="is-danger" data-action="money-request-decide" data-id="${r.id}" data-decision="decline">Decline</button>` : '—'}
+                </div>
+              </td>
+            </tr>`).join('')}
+        </tbody>
+      </table>`;
+  }
+
+  function decideMoneyRequest(request, decision) {
+    if (decision !== 'approve') {
+      confirmDialog({
+        kicker: 'Payment request',
+        title: `Decline ${usd(request.amountCents)}?`,
+        message: 'The customer is notified that the request could not be completed. The hold is released and no money moves.',
+        confirmLabel: 'Decline request',
+        danger: true,
+        onConfirm: async () => {
+          await api(`/api/admin/money-requests/${request.id}`, { method: 'POST', body: { action: 'decline' } });
+          toast('Payment request declined.');
+          await loadMoneyRequests();
+        },
+      });
+      return;
+    }
+    openModal({
+      kicker: 'Payment request',
+      title: `Approve ${usd(request.amountCents)}?`,
+      body: `
+        <div class="confirm-copy">
+          <p><strong>${esc(request.ownerName || 'Customer')}</strong> · ${esc(request.ownerEmail || '')}</p>
+          <p>${esc(moneyRequestLabel(request.kind))} · ${esc(moneyRequestDetail(request))}</p>
+          <p>From ${esc(request.accountName || 'account')}${request.accountLast4 ? ` ••${esc(request.accountLast4)}` : ''}${request.note ? ` · ${esc(request.note)}` : ''}</p>
+        </div>
+        <form class="form" data-form="money-request-decide" novalidate style="margin-top:14px">
+          <input type="hidden" name="id" value="${request.id}">
+          <p class="fine">Approving completes the hold and posts the transaction. The customer sees it as completed.</p>
+          <p class="form-error" role="alert" hidden></p>
+          <div class="form-actions">
+            <button class="btn btn--ghost" type="button" data-action="modal-close">Cancel</button>
+            <button class="btn btn--primary" type="submit">Approve request</button>
+          </div>
+        </form>`,
+    });
+  }
+
+  async function submitMoneyRequestDecision(form) {
+    clearFormError();
+    const data = Object.fromEntries(new FormData(form).entries());
+    const button = form.querySelector('[type="submit"]');
+    button.disabled = true;
+    try {
+      await api(`/api/admin/money-requests/${data.id}`, { method: 'POST', body: { action: 'approve' } });
+      closeModal();
+      toast('Payment request completed.');
+      await loadMoneyRequests();
+      if (state.view === 'overview') await loadOverview();
+    } catch (err) {
+      formError(err.message || 'Could not complete the request.');
+      button.disabled = false;
+    }
+  }
+
   // -------------------------------------------------------- card requests
 
   async function loadCardRequests() {
@@ -1546,14 +1696,98 @@
 
   // --------------------------------------------------------------- support
 
-  async function loadSupport() {
+  function supportBadge(count) {
+    const badge = document.getElementById('supportBadge');
+    if (!badge) return;
+    const total = Number(count || 0);
+    badge.textContent = total > 9 ? '9+' : String(total);
+    badge.hidden = total <= 0;
+  }
+
+  function supportListSignature() {
+    return JSON.stringify(
+      state.support.map((t) => [
+        t.id,
+        t.status,
+        (t.messages || []).length,
+        t.unread || 0,
+        t.typing ? Boolean(t.typing.customer) : false,
+        t.reply || '',
+      ]),
+    );
+  }
+
+  function ticketSignature(ticket) {
+    return JSON.stringify([
+      (ticket.messages || []).map((m) => [m.author, m.body, m.createdAt, m.readAt || '']),
+      ticket.typing ? Boolean(ticket.typing.customer) : false,
+    ]);
+  }
+
+  function latestCustomerMessageAt(ticket) {
+    const seen = ((ticket && ticket.messages) || []).filter((m) => m.author === 'customer');
+    return seen.length ? seen[seen.length - 1].createdAt : '';
+  }
+
+  function ticketMessagesHtml(ticket) {
+    return (ticket.messages || []).map((m) => `
+      <li class="ticket-thread__msg ticket-thread__msg--${m.author}">
+        <span class="ticket-thread__who">${m.author === 'support' ? 'Support' : esc(ticket.ownerName)}</span>
+        <span class="ticket-thread__body">${esc(m.body)}</span>
+        <span class="ticket-thread__when">${esc(dateTime(m.createdAt))}${
+          m.author === 'support'
+            ? ` · <span class="ticket-thread__state${m.readAt ? ' is-read' : ''}">${m.readAt ? 'Seen' : 'Delivered'}</span>`
+            : ''
+        }</span>
+      </li>`).join('');
+  }
+
+  function updateTicketModal() {
+    if (!state.openTicketId || !els.modal.classList.contains('is-open')) return;
+    const ticket = state.support.find((item) => String(item.id) === String(state.openTicketId));
+    if (!ticket) return;
+    const thread = document.getElementById('ticketThread');
+    if (thread) {
+      const signature = ticketSignature(ticket);
+      if (thread.dataset.signature !== signature) {
+        thread.dataset.signature = signature;
+        thread.innerHTML = ticketMessagesHtml(ticket);
+      }
+    }
+    const typing = document.getElementById('ticketTyping');
+    if (typing) typing.hidden = !(ticket.typing && ticket.typing.customer);
+    if (Number(ticket.unread || 0) > 0) {
+      ticket.unread = 0;
+      state.supportUnread = state.support.reduce(
+        (total, item) => total + Number(item.unread || 0),
+        0,
+      );
+      supportBadge(state.supportUnread);
+      state.supportListSig = '';
+      if (state.view === 'support') renderSupport();
+      const through = latestCustomerMessageAt(ticket);
+      api(`/api/admin/support/${ticket.id}/read`, {
+        method: 'POST',
+        body: through ? { through } : {},
+      }).catch(() => {});
+    }
+  }
+
+  async function loadSupport({ quiet = false } = {}) {
     const data = await api('/api/admin/support');
     state.support = data.tickets || [];
-    renderSupport();
+    state.supportUnread = Number(data.unread || 0);
+    supportBadge(state.supportUnread);
+    if (!quiet) state.supportListSig = '';
+    if (!quiet || state.view === 'support') renderSupport();
+    updateTicketModal();
   }
 
   function renderSupport() {
     const rows = state.support;
+    const signature = supportListSignature();
+    if (signature === state.supportListSig) return;
+    state.supportListSig = signature;
     if (!rows.length) {
       els.supportList.innerHTML = '<p class="table-empty">No support requests.</p>';
       return;
@@ -1578,7 +1812,7 @@
               <td style="max-width:380px">
                 <strong>${esc(t.subject)}</strong>
                 <div class="cell-entity__meta" style="white-space:normal">${esc(t.body)}</div>
-                <div class="cell-entity__meta">${(t.messages || []).length} message${(t.messages || []).length === 1 ? '' : 's'}${t.reply ? ` · last reply: ${esc(t.reply)}` : ''}</div>
+                <div class="cell-entity__meta">${(t.messages || []).length} message${(t.messages || []).length === 1 ? '' : 's'}${t.unread ? ` · <strong>${t.unread} new</strong>` : ''}${t.typing && t.typing.customer ? ' · typing…' : ''}${t.reply ? ` · last reply: ${esc(t.reply)}` : ''}</div>
               </td>
               <td><span class="pill pill--${t.status === 'closed' ? 'suspended' : t.status === 'answered' ? 'active' : 'pending'}">${esc(t.status)}</span></td>
               <td>${esc(dateTime(t.createdAt))}</td>
@@ -1594,21 +1828,21 @@
   }
 
   function replyTicket(ticket) {
+    state.openTicketId = ticket.id;
     openModal({
       kicker: 'Support reply',
       title: ticket.subject,
+      focus: 'textarea[name="reply"]',
       body: `
         <div class="confirm-copy">
           <strong>${esc(ticket.ownerName)}</strong> · ${esc(ticket.ownerEmail || '')}
         </div>
-        <ol class="ticket-thread">
-          ${(ticket.messages || []).map((m) => `
-            <li class="ticket-thread__msg ticket-thread__msg--${m.author}">
-              <span class="ticket-thread__who">${m.author === 'support' ? 'Support' : esc(ticket.ownerName)}</span>
-              <span class="ticket-thread__body">${esc(m.body)}</span>
-              <span class="ticket-thread__when">${esc(dateTime(m.createdAt))}</span>
-            </li>`).join('')}
+        <ol class="ticket-thread" id="ticketThread" data-signature="${esc(ticketSignature(ticket))}">
+          ${ticketMessagesHtml(ticket)}
         </ol>
+        <p class="ticket-typing" id="ticketTyping" hidden>
+          <span class="ticket-dots" aria-hidden="true"><i></i><i></i><i></i></span> Customer is typing…
+        </p>
         <form class="form" data-form="ticket" novalidate style="margin-top:14px">
           <input type="hidden" name="id" value="${ticket.id}">
           <label class="field">
@@ -1622,6 +1856,19 @@
           </div>
         </form>`,
     });
+    const through = latestCustomerMessageAt(ticket);
+    api(`/api/admin/support/${ticket.id}/read`, {
+      method: 'POST',
+      body: through ? { through } : {},
+    })
+      .then(() => {
+        ticket.unread = 0;
+        state.supportUnread = state.support.reduce((total, item) => total + (item.unread || 0), 0);
+        supportBadge(state.supportUnread);
+        state.supportListSig = '';
+        renderSupport();
+      })
+      .catch(() => {});
   }
 
   async function submitTicket(form) {
@@ -1634,9 +1881,11 @@
     const button = form.querySelector('[type="submit"]');
     button.disabled = true;
     try {
+      const ticket = state.support.find((item) => String(item.id) === String(data.id));
+      const through = latestCustomerMessageAt(ticket);
       await api(`/api/admin/support/${data.id}/reply`, {
         method: 'POST',
-        body: { reply: data.reply, status: 'answered' },
+        body: { reply: data.reply, status: 'answered', ...(through ? { through } : {}) },
       });
       closeModal();
       toast('Reply sent to the customer.');
@@ -1755,6 +2004,10 @@
     return state.wires.find((w) => String(w.id) === String(id)) || null;
   }
 
+  function findMoneyRequest(id) {
+    return state.moneyRequests.find((r) => String(r.id) === String(id)) || null;
+  }
+
   function findCardRequest(id) {
     return state.cardRequests.find((r) => String(r.id) === String(id)) || null;
   }
@@ -1857,6 +2110,9 @@
     } else if (kind === 'wire-decide') {
       const wire = findWire(id);
       if (wire) decideWire(wire, action.dataset.decision);
+    } else if (kind === 'money-request-decide') {
+      const request = findMoneyRequest(id);
+      if (request) decideMoneyRequest(request, action.dataset.decision);
     } else if (kind === 'card-request-decide') {
       const request = findCardRequest(id);
       if (request) decideCardRequest(request, action.dataset.decision);
@@ -1904,6 +2160,7 @@
     else if (kind === 'transaction') submitTransaction(form);
     else if (kind === 'deposit-review') submitDepositReview(form);
     else if (kind === 'wire-decide') submitWireDecision(form);
+    else if (kind === 'money-request-decide') submitMoneyRequestDecision(form);
     else if (kind === 'card-request-decide') submitCardRequestDecision(form);
     else if (kind === 'loan-decide') submitLoanDecision(form);
     else if (kind === 'ticket') submitTicket(form);
@@ -1948,6 +2205,22 @@
     const name = window.location.hash.replace('#', '');
     if (VIEWS[name] && name !== state.view) showView(name);
   });
+
+  // Keep the inbox live while an administrator is signed in. This polling is
+  // also what tells the customer app that customer care is online.
+  let ticketTypingAt = 0;
+  els.modalBody.addEventListener('input', (event) => {
+    if (!state.openTicketId || event.target.name !== 'reply') return;
+    const now = Date.now();
+    if (now - ticketTypingAt < 1500) return;
+    ticketTypingAt = now;
+    api(`/api/admin/support/${state.openTicketId}/typing`, { method: 'POST' }).catch(() => {});
+  });
+
+  window.setInterval(() => {
+    if (document.hidden) return;
+    loadSupport({ quiet: true }).catch(() => {});
+  }, 3500);
 
   // ------------------------------------------------------------------- boot
 

@@ -52,6 +52,57 @@ EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 LOGIN_LOCK = threading.Lock()
 LOGIN_FAILURES: dict[str, list[float]] = {}
 
+# Live support presence and typing. These describe what is happening right now,
+# so they live in memory and reset with the server.
+STATE_LOCK = threading.Lock()
+PRESENCE: dict[int, float] = {}
+TYPING: dict[tuple[int, str], float] = {}
+PRESENCE_WINDOW = 75.0
+TYPING_WINDOW = 6.0
+
+
+def touch_presence(user_id: int) -> None:
+    now = time.time()
+    with STATE_LOCK:
+        PRESENCE[user_id] = now
+        if len(PRESENCE) > 1000:
+            for key, stamp in list(PRESENCE.items()):
+                if now - stamp > 3600:
+                    del PRESENCE[key]
+
+
+def mark_typing(ticket_id: int, author: str) -> None:
+    now = time.time()
+    with STATE_LOCK:
+        TYPING[(ticket_id, author)] = now
+        if len(TYPING) > 2000:
+            for key, stamp in list(TYPING.items()):
+                if now - stamp > 60:
+                    del TYPING[key]
+
+
+def is_typing(ticket_id: int, author: str) -> bool:
+    with STATE_LOCK:
+        stamp = TYPING.get((ticket_id, author), 0.0)
+    return (time.time() - stamp) <= TYPING_WINDOW
+
+
+def support_now() -> str:
+    """Support messages need sub-second ordering so read receipts stay exact."""
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+
+def support_time(value) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
 
 class ApiError(Exception):
     def __init__(self, status: int, message: str):
@@ -136,8 +187,25 @@ def notification_json(row: sqlite3.Row) -> dict:
 
 
 def support_json(row: sqlite3.Row, replies=()) -> dict:
+    keys = row.keys()
+    customer_read = row["customer_read_at"] if "customer_read_at" in keys else None
+    support_read = row["support_read_at"] if "support_read_at" in keys else None
+
+    def read_at(author: str, created: str) -> str | None:
+        marker = support_read if author == "customer" else customer_read
+        marker_at = support_time(marker)
+        created_at = support_time(created)
+        if marker_at and created_at and marker_at >= created_at:
+            return marker
+        return None
+
     messages = [
-        {"author": "customer", "body": row["body"], "createdAt": row["created_at"]},
+        {
+            "author": "customer",
+            "body": row["body"],
+            "createdAt": row["created_at"],
+            "readAt": read_at("customer", row["created_at"]),
+        },
     ]
     for reply in replies:
         messages.append(
@@ -145,6 +213,7 @@ def support_json(row: sqlite3.Row, replies=()) -> dict:
                 "author": reply["author"],
                 "body": reply["body"],
                 "createdAt": reply["created_at"],
+                "readAt": read_at(reply["author"], reply["created_at"]),
             }
         )
     data = {
@@ -156,13 +225,82 @@ def support_json(row: sqlite3.Row, replies=()) -> dict:
         "messages": messages,
         "createdAt": row["created_at"],
         "repliedAt": row["replied_at"],
+        "customerReadAt": customer_read,
+        "supportReadAt": support_read,
+        "typing": {
+            "customer": is_typing(row["id"], "customer"),
+            "support": is_typing(row["id"], "support"),
+        },
     }
-    keys = row.keys()
     if "owner_name" in keys:
         data["ownerName"] = row["owner_name"]
     if "owner_email" in keys:
         data["ownerEmail"] = row["owner_email"]
     return data
+
+
+def support_unread(row: sqlite3.Row, payload: dict, side: str) -> int:
+    """Messages the given side has not seen yet."""
+    wanted = "support" if side == "customer" else "customer"
+    return sum(
+        1
+        for message in payload["messages"]
+        if message["author"] == wanted and not message.get("readAt")
+    )
+
+
+def support_latest(conn: sqlite3.Connection, ticket_id: int, author: str) -> str | None:
+    """Created time of the newest message from one author on a ticket."""
+    stamps: list[str] = []
+    if author == "customer":
+        first = conn.execute(
+            "SELECT created_at FROM support_messages WHERE id = ?", (ticket_id,)
+        ).fetchone()
+        if first:
+            stamps.append(first["created_at"])
+    replies = conn.execute(
+        "SELECT created_at FROM support_replies WHERE ticket_id = ? AND author = ?",
+        (ticket_id, author),
+    ).fetchall()
+    stamps.extend(reply["created_at"] for reply in replies)
+    dated = []
+    for stamp in stamps:
+        parsed = support_time(stamp)
+        if parsed:
+            dated.append((parsed, stamp))
+    if not dated:
+        return None
+    return max(dated)[1]
+
+
+def support_apply_read(
+    conn: sqlite3.Connection, ticket_id: int, side: str, through=None
+) -> str | None:
+    """Advance one side's read marker to a message they actually saw.
+
+    ``through`` is the newest message time the client displayed. It is clamped
+    to the newest message from the other side, and the marker only moves
+    forward. That keeps a delayed read request from swallowing a newer reply.
+    """
+    column = "customer_read_at" if side == "customer" else "support_read_at"
+    other = "support" if side == "customer" else "customer"
+    row = conn.execute("SELECT * FROM support_messages WHERE id = ?", (ticket_id,)).fetchone()
+    if not row:
+        return None
+    existing = row[column]
+    existing_at = support_time(existing)
+    latest = support_latest(conn, ticket_id, other)
+    latest_at = support_time(latest)
+    if latest_at is None:
+        return existing
+    target = support_time(through) if through is not None else latest_at
+    if target is None or target > latest_at:
+        target = latest_at
+    if existing_at is not None and existing_at >= target:
+        return existing
+    marker = target.isoformat(timespec="microseconds").replace("+00:00", "Z")
+    conn.execute(f"UPDATE support_messages SET {column} = ? WHERE id = ?", (marker, ticket_id))
+    return marker
 
 
 def deposit_json(row: sqlite3.Row) -> dict:
@@ -245,6 +383,8 @@ def wire_json(row: sqlite3.Row, full: bool = False) -> dict:
             data[field] = row[key]
     if full:
         data["accountNumber"] = row["account_number"]
+        if "transaction_id" in keys:
+            data["transactionId"] = row["transaction_id"]
     if "account_name" in keys:
         data["accountName"] = row["account_name"]
         data["accountLast4"] = row["account_last4"]
@@ -301,6 +441,104 @@ def loan_json(row: sqlite3.Row) -> dict:
         data["ownerName"] = row["owner_name"]
         data["ownerEmail"] = row["owner_email"]
     return data
+
+
+def money_request_json(row: sqlite3.Row) -> dict:
+    keys = row.keys()
+    data = {
+        "id": row["id"],
+        "userId": row["user_id"],
+        "kind": row["kind"],
+        "accountId": row["account_id"],
+        "toAccountId": row["to_account_id"],
+        "recipientUserId": row["recipient_user_id"],
+        "externalAccountId": row["external_account_id"],
+        "loanId": row["loan_id"],
+        "amountCents": row["amount_cents"],
+        "points": row["points"],
+        "description": row["description"],
+        "category": row["category"],
+        "counterparty": row["counterparty"],
+        "note": row["note"],
+        "status": row["status"],
+        "transactionId": row["transaction_id"],
+        "reference": row["reference"],
+        "createdAt": row["created_at"],
+        "decidedAt": row["decided_at"],
+    }
+    for key, field in (
+        ("owner_name", "ownerName"),
+        ("owner_email", "ownerEmail"),
+        ("account_name", "accountName"),
+        ("account_last4", "accountLast4"),
+        ("to_account_name", "toAccountName"),
+        ("to_account_last4", "toAccountLast4"),
+        ("recipient_name", "recipientName"),
+        ("recipient_email", "recipientEmail"),
+        ("external_bank_name", "externalBankName"),
+        ("external_account_last4", "externalAccountLast4"),
+        ("loan_principal_cents", "loanPrincipalCents"),
+        ("loan_balance_cents", "loanBalanceCents"),
+    ):
+        if key in keys:
+            data[field] = row[key]
+    return data
+
+
+MONEY_REQUEST_SELECT = (
+    "SELECT m.*, u.name AS owner_name, u.email AS owner_email, "
+    "a.name AS account_name, a.last4 AS account_last4, "
+    "ta.name AS to_account_name, ta.last4 AS to_account_last4, "
+    "ru.name AS recipient_name, ru.email AS recipient_email, "
+    "ea.bank_name AS external_bank_name, ea.account_last4 AS external_account_last4, "
+    "l.principal_cents AS loan_principal_cents, l.balance_cents AS loan_balance_cents "
+    "FROM money_requests m "
+    "JOIN users u ON u.id = m.user_id "
+    "LEFT JOIN accounts a ON a.id = m.account_id "
+    "LEFT JOIN accounts ta ON ta.id = m.to_account_id "
+    "LEFT JOIN users ru ON ru.id = m.recipient_user_id "
+    "LEFT JOIN external_accounts ea ON ea.id = m.external_account_id "
+    "LEFT JOIN loans l ON l.id = m.loan_id "
+)
+
+
+def delete_hold_transaction(conn: sqlite3.Connection, txn_id: int | None) -> None:
+    if not txn_id:
+        return
+    row = conn.execute("SELECT status FROM transactions WHERE id = ?", (txn_id,)).fetchone()
+    if row and row["status"] == "pending":
+        conn.execute("DELETE FROM transactions WHERE id = ?", (txn_id,))
+
+
+def complete_hold_transaction(
+    conn: sqlite3.Connection,
+    txn_id: int | None,
+    *,
+    account_id: int,
+    description: str,
+    category: str,
+    amount_cents: int,
+    counterparty: str = "",
+    created_by: int | None = None,
+    now: str,
+) -> None:
+    txn = None
+    if txn_id:
+        txn = conn.execute("SELECT * FROM transactions WHERE id = ?", (txn_id,)).fetchone()
+    if txn:
+        conn.execute(
+            "UPDATE transactions SET status = 'completed' WHERE id = ?", (txn_id,)
+        )
+        return
+    conn.execute(
+        "INSERT INTO transactions (account_id, description, category, amount_cents, status, "
+        "occurred_at, reference, counterparty, created_by, created_at) "
+        "VALUES (?, ?, ?, ?, 'completed', ?, ?, ?, ?, ?)",
+        (
+            account_id, (description or "Transaction")[:100], category or "General",
+            amount_cents, now, new_reference(), counterparty, created_by, now,
+        ),
+    )
 
 
 def login_json(row: sqlite3.Row) -> dict:
@@ -553,6 +791,12 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:
         print(f"[futurebank] {self.address_string()} {fmt % args}", flush=True)
 
+    def _secure_request(self) -> bool:
+        """True when the visitor reached us over HTTPS (directly or via proxy)."""
+        if os.environ.get("FUTUREBANK_SECURE") == "1":
+            return True
+        return bool(getattr(self, "_wsgi_secure", False))
+
     def _common_headers(self) -> None:
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
@@ -564,7 +808,7 @@ class Handler(BaseHTTPRequestHandler):
             "script-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; "
             "frame-ancestors 'self'",
         )
-        if os.environ.get("FUTUREBANK_SECURE") == "1":
+        if self._secure_request():
             self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 
     def _json(self, status: int, payload: dict, cookie: str | None = None) -> None:
@@ -609,6 +853,7 @@ class Handler(BaseHTTPRequestHandler):
     def _redirect(self, location: str) -> None:
         self.send_response(303)
         self._common_headers()
+        self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Location", location)
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", "0")
@@ -650,12 +895,15 @@ class Handler(BaseHTTPRequestHandler):
             "SameSite=Strict",
             f"Max-Age={SESSION_DAYS * 86400}",
         ]
-        if os.environ.get("FUTUREBANK_SECURE") == "1":
+        if self._secure_request():
             parts.append("Secure")
         return "; ".join(parts)
 
     def _clear_cookie(self) -> str:
-        return f"{SESSION_COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"
+        parts = [f"{SESSION_COOKIE}=", "Path=/", "HttpOnly", "SameSite=Strict", "Max-Age=0"]
+        if self._secure_request():
+            parts.append("Secure")
+        return "; ".join(parts)
 
     def _current_user(self) -> sqlite3.Row | None:
         token = self._cookie_value(SESSION_COOKIE)
@@ -680,7 +928,18 @@ class Handler(BaseHTTPRequestHandler):
             raise ApiError(401, "Sign in to continue.")
         if role and user["role"] != role:
             raise ApiError(403, "You do not have access to this area.")
+        touch_presence(user["id"])
         return user
+
+    def _support_agent_online(self) -> bool:
+        """True while an administrator is actively using the back office."""
+        now = time.time()
+        with self.app.db() as conn:
+            admins = conn.execute(
+                "SELECT id FROM users WHERE role = 'admin' AND status = 'active'"
+            ).fetchall()
+        with STATE_LOCK:
+            return any(now - PRESENCE.get(row["id"], 0.0) <= PRESENCE_WINDOW for row in admins)
 
     def _read_json(self) -> dict:
         try:
@@ -934,12 +1193,22 @@ class Handler(BaseHTTPRequestHandler):
             self._require_method(method, "POST")
             return self._customer_notifications_read()
         if path == "/api/customer/support":
+            if method == "GET":
+                return self._customer_support_list()
             self._require_method(method, "POST")
             return self._customer_support_create()
         match = re.fullmatch(r"/api/customer/support/(\d+)/messages", path)
         if match:
             self._require_method(method, "POST")
             return self._customer_support_reply(int(match.group(1)))
+        match = re.fullmatch(r"/api/customer/support/(\d+)/read", path)
+        if match:
+            self._require_method(method, "POST")
+            return self._customer_support_read(int(match.group(1)))
+        match = re.fullmatch(r"/api/customer/support/(\d+)/typing", path)
+        if match:
+            self._require_method(method, "POST")
+            return self._customer_support_typing(int(match.group(1)))
         if path == "/api/customer/deposits":
             self._require_method(method, "POST")
             return self._customer_deposit_create()
@@ -1007,6 +1276,14 @@ class Handler(BaseHTTPRequestHandler):
         if match:
             self._require_method(method, "POST")
             return self._admin_support_reply(int(match.group(1)))
+        match = re.fullmatch(r"/api/admin/support/(\d+)/read", path)
+        if match:
+            self._require_method(method, "POST")
+            return self._admin_support_read(int(match.group(1)))
+        match = re.fullmatch(r"/api/admin/support/(\d+)/typing", path)
+        if match:
+            self._require_method(method, "POST")
+            return self._admin_support_typing(int(match.group(1)))
 
         match = re.fullmatch(r"/api/admin/deposits/(\d+)/review", path)
         if match:
@@ -1036,6 +1313,14 @@ class Handler(BaseHTTPRequestHandler):
         if match:
             self._require_method(method, "POST")
             return self._admin_loan_decide(int(match.group(1)))
+
+        if path == "/api/admin/money-requests":
+            self._require_method(method, "GET")
+            return self._admin_money_requests()
+        match = re.fullmatch(r"/api/admin/money-requests/(\d+)", path)
+        if match:
+            self._require_method(method, "POST")
+            return self._admin_money_request_decide(int(match.group(1)))
 
         if path == "/api/admin/overview":
             self._require_method(method, "GET")
@@ -1415,6 +1700,19 @@ class Handler(BaseHTTPRequestHandler):
                 for row in accounts
                 if row["type"] != "card" and row["status"] == "active"
             )
+            held_by_account = {}
+            for txn in txns:
+                if txn["status"] == "pending" and txn["amount_cents"] < 0:
+                    held_by_account[txn["account_id"]] = (
+                        held_by_account.get(txn["account_id"], 0) - txn["amount_cents"]
+                    )
+            account_payloads = []
+            for row in accounts:
+                payload = account_json(row)
+                held = max(0, held_by_account.get(row["id"], 0))
+                payload["heldCents"] = held
+                payload["availableCents"] = row["balance_cents"] - held
+                account_payloads.append(payload)
             holds = conn.execute(
                 "SELECT COALESCE(SUM(-t.amount_cents), 0) AS held FROM transactions t "
                 "JOIN accounts a ON a.id = t.account_id "
@@ -1428,11 +1726,20 @@ class Handler(BaseHTTPRequestHandler):
         for offer in store.OFFERS:
             offers.append({**offer, "activated": offer["key"] in activations})
 
+        support_payloads = []
+        support_unread_total = 0
+        for row in support:
+            payload = support_json(row, replies_by_ticket.get(row["id"], []))
+            payload["unread"] = support_unread(row, payload, "customer")
+            support_unread_total += payload["unread"]
+            support_payloads.append(payload)
+        support_online = self._support_agent_online()
+
         self._json(
             200,
             {
                 "user": user_json(user),
-                "accounts": [account_json(row) for row in accounts],
+                "accounts": account_payloads,
                 "transactions": [txn_json(row) for row in txns],
                 "totals": {
                     "totalCents": total,
@@ -1447,7 +1754,9 @@ class Handler(BaseHTTPRequestHandler):
                 "cardRequest": card_request_json(card_request) if card_request else None,
                 "loans": [loan_json(row) for row in loans],
                 "notifications": [notification_json(row) for row in notifications],
-                "support": [support_json(row, replies_by_ticket.get(row["id"], [])) for row in support],
+                "support": support_payloads,
+                "supportOnline": support_online,
+                "supportUnread": support_unread_total,
                 "deposits": [deposit_json(row) for row in deposits],
                 "externalAccounts": [external_json(row) for row in external],
                 "budgets": [budget_json(row) for row in budgets],
@@ -1553,27 +1862,28 @@ class Handler(BaseHTTPRequestHandler):
                 if account["type"] == "card":
                     raise ApiError(400, "Transfers are only available between cash accounts.")
             self._check_pin(user, data)
-            if source["balance_cents"] < amount:
+            if store.available_cents(conn, source["id"]) < amount:
                 raise ApiError(400, "That is more than the available balance.")
 
             now = store.iso_now()
-            conn.execute(
-                "UPDATE accounts SET balance_cents = balance_cents - ?, updated_at = ? WHERE id = ?",
-                (amount, now, source["id"]),
+            description = f"Transfer to {target['name']}"
+            txn_id, reference = store.create_pending_transaction(
+                conn, source["id"], description, "Transfer", -amount,
+                created_by=user["id"], occurred_at=now,
             )
-            conn.execute(
-                "UPDATE accounts SET balance_cents = balance_cents + ?, updated_at = ? WHERE id = ?",
-                (amount, now, target["id"]),
-            )
-            conn.execute(
-                "INSERT INTO transactions (account_id, description, category, amount_cents, status, "
-                "occurred_at, reference, created_by, created_at) VALUES (?, ?, 'Transfer', ?, 'completed', ?, ?, ?, ?)",
-                (source["id"], f"Transfer to {target['name']}", -amount, now, new_reference(), user["id"], now),
-            )
-            conn.execute(
-                "INSERT INTO transactions (account_id, description, category, amount_cents, status, "
-                "occurred_at, reference, created_by, created_at) VALUES (?, ?, 'Transfer', ?, 'completed', ?, ?, ?, ?)",
-                (target["id"], f"Transfer from {source['name']}", amount, now, new_reference(), user["id"], now),
+            store.create_money_request(
+                conn,
+                user_id=user["id"],
+                kind="transfer",
+                account_id=source["id"],
+                to_account_id=target["id"],
+                amount_cents=amount,
+                description=description,
+                category="Transfer",
+                counterparty=target["name"],
+                transaction_id=txn_id,
+                reference=reference,
+                created_at=now,
             )
 
         self._json(200, {"ok": True})
@@ -1603,7 +1913,7 @@ class Handler(BaseHTTPRequestHandler):
             if account["type"] == "card":
                 raise ApiError(400, "Choose a checking or savings account.")
             self._check_pin(user, data)
-            if account["balance_cents"] < amount:
+            if store.available_cents(conn, account["id"]) < amount:
                 raise ApiError(400, "That is more than the available balance.")
 
             now = store.iso_now()
@@ -1611,18 +1921,23 @@ class Handler(BaseHTTPRequestHandler):
             if note:
                 description = f"{description} — {note}"
             category = "Transfers" if kind == "send" else "Bills"
-            conn.execute(
-                "UPDATE accounts SET balance_cents = balance_cents - ?, updated_at = ? WHERE id = ?",
-                (amount, now, account["id"]),
+            txn_id, reference = store.create_pending_transaction(
+                conn, account["id"], description, category, -amount,
+                counterparty=counterparty, created_by=user["id"], occurred_at=now,
             )
-            conn.execute(
-                "INSERT INTO transactions (account_id, description, category, amount_cents, status, "
-                "occurred_at, reference, counterparty, created_by, created_at) "
-                "VALUES (?, ?, ?, ?, 'completed', ?, ?, ?, ?, ?)",
-                (
-                    account["id"], description[:100], category, -amount, now,
-                    new_reference(), counterparty, user["id"], now,
-                ),
+            store.create_money_request(
+                conn,
+                user_id=user["id"],
+                kind="payment",
+                account_id=account["id"],
+                amount_cents=amount,
+                description=description,
+                category=category,
+                counterparty=counterparty,
+                note=note,
+                transaction_id=txn_id,
+                reference=reference,
+                created_at=now,
             )
 
         self._json(200, {"ok": True})
@@ -1737,7 +2052,7 @@ class Handler(BaseHTTPRequestHandler):
             if source["status"] != "active" or source["type"] == "card":
                 raise ApiError(400, "Choose an active checking or savings account.")
             self._check_pin(user, data)
-            if source["balance_cents"] < amount:
+            if store.available_cents(conn, source["id"]) < amount:
                 raise ApiError(400, "That is more than the available balance.")
             target = conn.execute(
                 "SELECT * FROM accounts WHERE user_id = ? AND status = 'active' AND type != 'card' ORDER BY id",
@@ -1747,32 +2062,26 @@ class Handler(BaseHTTPRequestHandler):
                 raise ApiError(400, "That customer has no account that can receive money.")
 
             now = store.iso_now()
-            conn.execute(
-                "UPDATE accounts SET balance_cents = balance_cents - ?, updated_at = ? WHERE id = ?",
-                (amount, now, source["id"]),
-            )
-            conn.execute(
-                "UPDATE accounts SET balance_cents = balance_cents + ?, updated_at = ? WHERE id = ?",
-                (amount, now, target["id"]),
-            )
             description = f"Sent to {recipient['name']}" + (f" — {note}" if note else "")
-            conn.execute(
-                "INSERT INTO transactions (account_id, description, category, amount_cents, status, "
-                "occurred_at, reference, counterparty, created_by, created_at) "
-                "VALUES (?, ?, 'Transfers', ?, 'completed', ?, ?, ?, ?, ?)",
-                (
-                    source["id"], description[:100], -amount, now, new_reference(),
-                    recipient["name"], user["id"], now,
-                ),
+            txn_id, reference = store.create_pending_transaction(
+                conn, source["id"], description, "Transfers", -amount,
+                counterparty=recipient["name"], created_by=user["id"], occurred_at=now,
             )
-            conn.execute(
-                "INSERT INTO transactions (account_id, description, category, amount_cents, status, "
-                "occurred_at, reference, counterparty, created_by, created_at) "
-                "VALUES (?, ?, 'Transfers', ?, 'completed', ?, ?, ?, ?, ?)",
-                (
-                    target["id"], f"Received from {user['name']}", amount, now, new_reference(),
-                    user["name"], user["id"], now,
-                ),
+            store.create_money_request(
+                conn,
+                user_id=user["id"],
+                kind="send",
+                account_id=source["id"],
+                to_account_id=target["id"],
+                recipient_user_id=recipient["id"],
+                amount_cents=amount,
+                description=description,
+                category="Transfers",
+                counterparty=recipient["name"],
+                note=note,
+                transaction_id=txn_id,
+                reference=reference,
+                created_at=now,
             )
             conn.execute(
                 "DELETE FROM recent_recipients WHERE user_id = ? AND email = ?", (user["id"], recipient["email"])
@@ -1781,19 +2090,8 @@ class Handler(BaseHTTPRequestHandler):
                 "INSERT INTO recent_recipients (user_id, name, email, last_sent_at) VALUES (?, ?, ?, ?)",
                 (user["id"], recipient["name"], recipient["email"], now),
             )
-            store.notify(
-                conn, recipient["id"], "Money received",
-                f"{user['name']} sent {amount / 100:,.2f} to your {target['name']}.",
-                "payment",
-            )
-            if user["activity_alerts"]:
-                store.notify(
-                    conn, user["id"], "Transfer sent",
-                    f"{amount / 100:,.2f} sent to {recipient['name']} from {source['name']}.",
-                    "payment",
-                )
             store.audit(
-                conn, user["id"], "sent money", "user", recipient["id"],
+                conn, user["id"], "submitted money transfer", "user", recipient["id"],
                 f"{user['email']} → {recipient['email']} · {amount} cents",
             )
         self._json(200, {"ok": True})
@@ -1934,7 +2232,7 @@ class Handler(BaseHTTPRequestHandler):
             message_id = conn.execute(
                 "INSERT INTO support_messages (user_id, subject, body, status, created_at) "
                 "VALUES (?, ?, ?, 'open', ?)",
-                (user["id"], subject, body, store.iso_now()),
+                (user["id"], subject, body, support_now()),
             ).lastrowid
             store.notify(
                 conn, user["id"], "Support request received",
@@ -1954,12 +2252,13 @@ class Handler(BaseHTTPRequestHandler):
             ).fetchone()
             if not row:
                 raise ApiError(404, "Ticket not found.")
-            now = store.iso_now()
+            now = support_now()
             conn.execute(
                 "INSERT INTO support_replies (ticket_id, author, author_id, body, created_at) "
                 "VALUES (?, 'customer', ?, ?, ?)",
                 (ticket_id, user["id"], body, now),
             )
+            support_apply_read(conn, ticket_id, "customer", data.get("through"))
             conn.execute(
                 "UPDATE support_messages SET status = 'open' WHERE id = ?", (ticket_id,)
             )
@@ -1969,6 +2268,59 @@ class Handler(BaseHTTPRequestHandler):
                 "SELECT * FROM support_replies WHERE ticket_id = ? ORDER BY id", (ticket_id,)
             ).fetchall()
         self._json(201, {"ticket": support_json(row, replies)})
+
+    def _customer_support_list(self) -> None:
+        user = self._require_user("customer")
+        with self.app.db() as conn:
+            rows = conn.execute(
+                "SELECT * FROM support_messages WHERE user_id = ? "
+                "ORDER BY CASE status WHEN 'closed' THEN 1 ELSE 0 END, created_at DESC, id DESC",
+                (user["id"],),
+            ).fetchall()
+            replies = conn.execute(
+                "SELECT r.* FROM support_replies r JOIN support_messages s ON s.id = r.ticket_id "
+                "WHERE s.user_id = ? ORDER BY r.id",
+                (user["id"],),
+            ).fetchall()
+        replies_by_ticket = {}
+        for reply in replies:
+            replies_by_ticket.setdefault(reply["ticket_id"], []).append(reply)
+        tickets = []
+        unread = 0
+        for row in rows:
+            payload = support_json(row, replies_by_ticket.get(row["id"], []))
+            payload["unread"] = support_unread(row, payload, "customer")
+            unread += payload["unread"]
+            tickets.append(payload)
+        self._json(
+            200,
+            {"tickets": tickets, "online": self._support_agent_online(), "unread": unread},
+        )
+
+    def _customer_support_read(self, ticket_id: int) -> None:
+        user = self._require_user("customer")
+        data = self._read_json()
+        with self.app.db() as conn, conn:
+            row = conn.execute(
+                "SELECT id FROM support_messages WHERE id = ? AND user_id = ?",
+                (ticket_id, user["id"]),
+            ).fetchone()
+            if not row:
+                raise ApiError(404, "Ticket not found.")
+            marker = support_apply_read(conn, ticket_id, "customer", data.get("through"))
+        self._json(200, {"ok": True, "readAt": marker})
+
+    def _customer_support_typing(self, ticket_id: int) -> None:
+        user = self._require_user("customer")
+        with self.app.db() as conn:
+            row = conn.execute(
+                "SELECT id FROM support_messages WHERE id = ? AND user_id = ?",
+                (ticket_id, user["id"]),
+            ).fetchone()
+        if not row:
+            raise ApiError(404, "Ticket not found.")
+        mark_typing(ticket_id, "customer")
+        self._json(200, {"ok": True})
 
     def _customer_deposit_create(self) -> None:
         user = self._require_user("customer")
@@ -1992,7 +2344,7 @@ class Handler(BaseHTTPRequestHandler):
             ).lastrowid
             store.notify(
                 conn, user["id"], "Deposit submitted",
-                f"Your {amount / 100:,.2f} deposit to {account['name']} is waiting for review.", "deposit",
+                f"Your {amount / 100:,.2f} deposit to {account['name']} is pending.", "deposit",
             )
             row = conn.execute(
                 "SELECT d.*, a.name AS account_name, a.last4 AS account_last4 FROM deposits d "
@@ -2049,26 +2401,28 @@ class Handler(BaseHTTPRequestHandler):
             if source["status"] != "active" or source["type"] == "card":
                 raise ApiError(400, "Choose an active checking or savings account.")
             self._check_pin(user, data)
-            if source["balance_cents"] < amount:
+            if store.available_cents(conn, source["id"]) < amount:
                 raise ApiError(400, "That is more than the available balance.")
             now = store.iso_now()
-            conn.execute(
-                "UPDATE accounts SET balance_cents = balance_cents - ?, updated_at = ? WHERE id = ?",
-                (amount, now, source["id"]),
+            description = f"Transfer to {external['bank_name']} ••{external['account_last4']}"
+            counterparty = f"{external['bank_name']} ••{external['account_last4']}"
+            txn_id, reference = store.create_pending_transaction(
+                conn, source["id"], description, "Transfers", -amount,
+                counterparty=counterparty, created_by=user["id"], occurred_at=now,
             )
-            conn.execute(
-                "INSERT INTO transactions (account_id, description, category, amount_cents, status, "
-                "occurred_at, reference, created_by, created_at) VALUES (?, ?, 'Transfers', ?, 'completed', ?, ?, ?, ?)",
-                (
-                    source["id"],
-                    f"Transfer to {external['bank_name']} ••{external['account_last4']}"[:100],
-                    -amount, now, new_reference(), user["id"], now,
-                ),
-            )
-            store.notify(
-                conn, user["id"], "External transfer sent",
-                f"{amount / 100:,.2f} was sent to {external['bank_name']} ••{external['account_last4']}.",
-                "payment",
+            store.create_money_request(
+                conn,
+                user_id=user["id"],
+                kind="external",
+                account_id=source["id"],
+                external_account_id=external["id"],
+                amount_cents=amount,
+                description=description,
+                category="Transfers",
+                counterparty=counterparty,
+                transaction_id=txn_id,
+                reference=reference,
+                created_at=now,
             )
         self._json(200, {"ok": True})
 
@@ -2186,7 +2540,7 @@ class Handler(BaseHTTPRequestHandler):
             if account["status"] != "active" or account["type"] == "card":
                 raise ApiError(400, "Choose an active checking or savings account.")
             self._check_pin(user, data)
-            if account["balance_cents"] < amount:
+            if store.available_cents(conn, account["id"]) < amount:
                 raise ApiError(400, "That is more than the available balance.")
             if beneficiary_id is not None:
                 owned = conn.execute(
@@ -2206,19 +2560,24 @@ class Handler(BaseHTTPRequestHandler):
                     ),
                 ).lastrowid
             now = store.iso_now()
+            description = f"Wire to {recipient} · {bank} ••{number[-4:]}"
+            txn_id, _ = store.create_pending_transaction(
+                conn, account_id, description, "Transfers", -amount,
+                counterparty=recipient, created_by=user["id"], occurred_at=now,
+            )
             wire_id = conn.execute(
                 "INSERT INTO wire_requests (user_id, account_id, recipient_name, bank_name, "
                 "account_type, recipient_address, routing_number, account_number, account_last4, "
-                "swift_code, amount_cents, memo, purpose, beneficiary_id, status, created_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
+                "swift_code, amount_cents, memo, purpose, beneficiary_id, transaction_id, status, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)",
                 (
                     user["id"], account_id, recipient, bank, account_type, address, routing, number,
-                    number[-4:], swift, amount, purpose, purpose, beneficiary_id, now,
+                    number[-4:], swift, amount, purpose, purpose, beneficiary_id, txn_id, now,
                 ),
             ).lastrowid
             store.notify(
                 conn, user["id"], "Transfer submitted",
-                f"{amount / 100:,.2f} to {recipient} is waiting for approval.",
+                f"{amount / 100:,.2f} to {recipient} is pending.",
                 "wire",
             )
             store.audit(
@@ -2241,7 +2600,8 @@ class Handler(BaseHTTPRequestHandler):
             if not row:
                 raise ApiError(404, "Wire not found.")
             if row["status"] != "pending":
-                raise ApiError(400, "This wire is no longer waiting for review.")
+                raise ApiError(400, "This wire can no longer be cancelled.")
+            delete_hold_transaction(conn, row["transaction_id"])
             conn.execute(
                 "UPDATE wire_requests SET status = 'cancelled', decided_at = ? WHERE id = ?",
                 (store.iso_now(), wire_id),
@@ -2345,7 +2705,7 @@ class Handler(BaseHTTPRequestHandler):
                 (user["id"],),
             ).fetchone()
             if waiting:
-                raise ApiError(409, "Your card request is already waiting for review.")
+                raise ApiError(409, "You already have a card request in progress.")
             funded = conn.execute(
                 "SELECT 1 FROM accounts WHERE user_id = ? AND type != 'card' AND status = 'active'",
                 (user["id"],),
@@ -2361,7 +2721,7 @@ class Handler(BaseHTTPRequestHandler):
             store.notify(
                 conn, user["id"], "Card request received",
                 f"We received your request for a {CARD_BRAND_NAMES.get(brand, 'new')} card. "
-                "It will appear here once it is approved.",
+                "It will appear here once it is ready.",
                 "card",
             )
             store.audit(
@@ -2380,7 +2740,7 @@ class Handler(BaseHTTPRequestHandler):
             if not row:
                 raise ApiError(404, "Card request not found.")
             if row["status"] != "pending":
-                raise ApiError(400, "This card request is no longer waiting for review.")
+                raise ApiError(400, "This card request can no longer be cancelled.")
             conn.execute(
                 "UPDATE card_requests SET status = 'cancelled', decided_at = ? WHERE id = ?",
                 (store.iso_now(), request_id),
@@ -2411,7 +2771,7 @@ class Handler(BaseHTTPRequestHandler):
                 "SELECT 1 FROM loans WHERE user_id = ? AND status = 'pending'", (user["id"],)
             ).fetchone()
             if waiting:
-                raise ApiError(409, "Your loan request is already waiting for review.")
+                raise ApiError(409, "You already have a loan request in progress.")
             monthly = (amount + term - 1) // term
             now = store.iso_now()
             loan_id = conn.execute(
@@ -2422,7 +2782,7 @@ class Handler(BaseHTTPRequestHandler):
             ).lastrowid
             store.notify(
                 conn, user["id"], "Loan request received",
-                f"Your request for {amount / 100:,.2f} is waiting for review.",
+                f"Your request for {amount / 100:,.2f} is pending.",
                 "loan",
             )
             store.audit(
@@ -2445,7 +2805,7 @@ class Handler(BaseHTTPRequestHandler):
             if not row:
                 raise ApiError(404, "Loan request not found.")
             if row["status"] != "pending":
-                raise ApiError(400, "This loan request is no longer waiting for review.")
+                raise ApiError(400, "This loan request can no longer be cancelled.")
             conn.execute(
                 "UPDATE loans SET status = 'cancelled' WHERE id = ?", (loan_id,)
             )
@@ -2482,51 +2842,42 @@ class Handler(BaseHTTPRequestHandler):
             amount = loan["monthly_payment_cents"] if requested in (None, "") else clean_int(
                 requested, "Amount", 1, 100_000_000
             )
-            amount = min(amount, loan["balance_cents"])
+            pending_total = conn.execute(
+                "SELECT COALESCE(SUM(amount_cents), 0) AS total FROM money_requests "
+                "WHERE loan_id = ? AND kind = 'loan_repay' AND status = 'pending'",
+                (loan_id,),
+            ).fetchone()["total"]
+            remaining_available = max(0, loan["balance_cents"] - pending_total)
+            if remaining_available <= 0:
+                raise ApiError(400, "A loan payment for this balance is already pending.")
+            amount = min(amount, remaining_available)
             if amount <= 0:
                 raise ApiError(400, "This loan is already repaid.")
             self._check_pin(user, data)
-            if account["balance_cents"] < amount:
+            if store.available_cents(conn, account["id"]) < amount:
                 raise ApiError(400, "That is more than the available balance.")
             now = store.iso_now()
-            remaining = loan["balance_cents"] - amount
-            conn.execute(
-                "UPDATE accounts SET balance_cents = balance_cents - ?, updated_at = ? WHERE id = ?",
-                (amount, now, account["id"]),
+            description = "Loan payment"
+            txn_id, reference = store.create_pending_transaction(
+                conn, account["id"], description, "Loans", -amount,
+                counterparty="Futurebank loan", created_by=user["id"], occurred_at=now,
             )
-            conn.execute(
-                "INSERT INTO transactions (account_id, description, category, amount_cents, status, "
-                "occurred_at, reference, counterparty, created_by, created_at) "
-                "VALUES (?, ?, 'Loans', ?, 'completed', ?, ?, ?, ?, ?)",
-                (
-                    account["id"], "Loan payment", -amount, now, new_reference(),
-                    "Futurebank loan", user["id"], now,
-                ),
+            store.create_money_request(
+                conn,
+                user_id=user["id"],
+                kind="loan_repay",
+                account_id=account["id"],
+                loan_id=loan_id,
+                amount_cents=amount,
+                description=description,
+                category="Loans",
+                counterparty="Futurebank loan",
+                transaction_id=txn_id,
+                reference=reference,
+                created_at=now,
             )
-            if remaining <= 0:
-                conn.execute(
-                    "UPDATE loans SET balance_cents = 0, status = 'repaid', next_due_at = NULL "
-                    "WHERE id = ?",
-                    (loan_id,),
-                )
-                store.notify(
-                    conn, user["id"], "Loan repaid",
-                    f"You have repaid your {loan['principal_cents'] / 100:,.2f} loan in full.",
-                    "loan",
-                )
-            else:
-                next_due = store.iso(store.utc_now() + timedelta(days=30))
-                conn.execute(
-                    "UPDATE loans SET balance_cents = ?, next_due_at = ? WHERE id = ?",
-                    (remaining, next_due, loan_id),
-                )
-                store.notify(
-                    conn, user["id"], "Loan payment received",
-                    f"{amount / 100:,.2f} was applied to your loan.",
-                    "loan",
-                )
             store.audit(
-                conn, user["id"], "paid loan", "loan", loan_id, f"{amount / 100:,.2f}"
+                conn, user["id"], "submitted loan payment", "loan", loan_id, f"{amount / 100:,.2f}"
             )
             row = conn.execute(
                 "SELECT l.*, a.name AS account_name, a.last4 AS account_last4 "
@@ -2618,24 +2969,23 @@ class Handler(BaseHTTPRequestHandler):
             conn.execute(
                 "UPDATE users SET reward_points = reward_points - ? WHERE id = ?", (points, user["id"])
             )
-            conn.execute(
-                "UPDATE accounts SET balance_cents = balance_cents + ?, updated_at = ? WHERE id = ?",
-                (amount, now, account["id"]),
+            txn_id, reference = store.create_pending_transaction(
+                conn, account["id"], "Rewards cash back", "Rewards", amount,
+                created_by=user["id"], occurred_at=now,
             )
-            conn.execute(
-                "INSERT INTO transactions (account_id, description, category, amount_cents, status, "
-                "occurred_at, reference, created_by, created_at) "
-                "VALUES (?, 'Rewards cash back', 'Rewards', ?, 'completed', ?, ?, ?, ?)",
-                (account["id"], amount, now, new_reference(), user["id"], now),
-            )
-            conn.execute(
-                "INSERT INTO redemptions (user_id, points, amount_cents, account_id, created_at) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (user["id"], points, amount, account["id"], now),
-            )
-            store.notify(
-                conn, user["id"], "Rewards redeemed",
-                f"{points:,} points became {amount / 100:,.2f} in {account['name']}.", "rewards",
+            store.create_money_request(
+                conn,
+                user_id=user["id"],
+                kind="rewards",
+                account_id=account["id"],
+                amount_cents=amount,
+                points=points,
+                description="Rewards cash back",
+                category="Rewards",
+                counterparty="Futurebank Rewards",
+                transaction_id=txn_id,
+                reference=reference,
+                created_at=now,
             )
         self._json(200, {"ok": True, "amountCents": amount})
 
@@ -2666,14 +3016,16 @@ class Handler(BaseHTTPRequestHandler):
             if row["status"] != "pending":
                 raise ApiError(400, "This wire has already been decided.")
             now = store.iso_now()
+            hold_txn_id = row["transaction_id"] if "transaction_id" in row.keys() else None
             if action == "decline":
+                delete_hold_transaction(conn, hold_txn_id)
                 conn.execute(
                     "UPDATE wire_requests SET status = 'declined', decided_at = ?, decided_by = ? "
                     "WHERE id = ?",
                     (now, admin["id"], wire_id),
                 )
                 store.notify(
-                    conn, row["user_id"], "Wire transfer declined",
+                    conn, row["user_id"], "Wire transfer not completed",
                     f"{row['amount_cents'] / 100:,.2f} to {row['recipient_name']} was not sent.",
                     "wire",
                 )
@@ -2698,14 +3050,16 @@ class Handler(BaseHTTPRequestHandler):
                 description = (
                     f"Wire to {row['recipient_name']} · {row['bank_name']} ••{row['account_last4']}"
                 )[:100]
-                conn.execute(
-                    "INSERT INTO transactions (account_id, description, category, amount_cents, status, "
-                    "occurred_at, reference, counterparty, created_by, created_at) "
-                    "VALUES (?, ?, 'Transfers', ?, 'completed', ?, ?, ?, ?, ?)",
-                    (
-                        account["id"], description, -row["amount_cents"], now, new_reference(),
-                        row["recipient_name"], admin["id"], now,
-                    ),
+                complete_hold_transaction(
+                    conn,
+                    hold_txn_id,
+                    account_id=account["id"],
+                    description=description,
+                    category="Transfers",
+                    amount_cents=-row["amount_cents"],
+                    counterparty=row["recipient_name"],
+                    created_by=admin["id"],
+                    now=now,
                 )
                 conn.execute(
                     "UPDATE wire_requests SET status = 'sent', decided_at = ?, decided_by = ? WHERE id = ?",
@@ -2763,8 +3117,8 @@ class Handler(BaseHTTPRequestHandler):
                     (now, admin["id"], request_id),
                 )
                 store.notify(
-                    conn, row["user_id"], "Card request declined",
-                    "Your card request was not approved. You can request one again later.",
+                    conn, row["user_id"], "Card request not completed",
+                    "Your card request could not be completed. You can request one again later.",
                     "card",
                 )
                 store.audit(
@@ -2840,8 +3194,8 @@ class Handler(BaseHTTPRequestHandler):
                     (admin["id"], loan_id),
                 )
                 store.notify(
-                    conn, row["user_id"], "Loan request declined",
-                    f"Your request for {row['principal_cents'] / 100:,.2f} was not approved.",
+                    conn, row["user_id"], "Loan request not completed",
+                    f"Your request for {row['principal_cents'] / 100:,.2f} could not be completed.",
                     "loan",
                 )
                 store.audit(
@@ -2876,7 +3230,7 @@ class Handler(BaseHTTPRequestHandler):
                     (now, next_due, admin["id"], loan_id),
                 )
                 store.notify(
-                    conn, row["user_id"], "Loan approved",
+                    conn, row["user_id"], "Loan funds added",
                     f"{row['principal_cents'] / 100:,.2f} was added to {account['name']}.",
                     "loan",
                 )
@@ -2892,6 +3246,271 @@ class Handler(BaseHTTPRequestHandler):
                 (loan_id,),
             ).fetchone()
         self._json(200, {"loan": loan_json(updated)})
+
+    def _admin_money_requests(self) -> None:
+        self._require_user("admin")
+        with self.app.db() as conn:
+            rows = conn.execute(
+                MONEY_REQUEST_SELECT
+                + "ORDER BY CASE m.status WHEN 'pending' THEN 0 ELSE 1 END, "
+                "m.created_at DESC, m.id DESC LIMIT 300"
+            ).fetchall()
+        self._json(200, {"moneyRequests": [money_request_json(row) for row in rows]})
+
+    def _admin_money_request_decide(self, request_id: int) -> None:
+        admin = self._require_user("admin")
+        data = self._read_json()
+        action = data.get("action")
+        if action not in ("approve", "decline"):
+            raise ApiError(400, "Choose approve or decline.")
+        kind_labels = {
+            "transfer": "transfer",
+            "payment": "payment",
+            "send": "transfer",
+            "external": "external transfer",
+            "loan_repay": "loan payment",
+            "scheduled": "scheduled payment",
+            "rewards": "rewards redemption",
+        }
+        with self.app.db() as conn, conn:
+            req = conn.execute(
+                "SELECT * FROM money_requests WHERE id = ?", (request_id,)
+            ).fetchone()
+            if not req:
+                raise ApiError(404, "Payment request not found.")
+            if req["status"] != "pending":
+                raise ApiError(400, "This request has already been decided.")
+            owner = conn.execute(
+                "SELECT * FROM users WHERE id = ?", (req["user_id"],)
+            ).fetchone()
+            if not owner:
+                raise ApiError(404, "Customer not found.")
+            kind = req["kind"]
+            amount = req["amount_cents"]
+            amount_label = f"{amount / 100:,.2f}"
+            label = kind_labels.get(kind, kind)
+            now = store.iso_now()
+            notify_kind = {
+                "transfer": "payment",
+                "payment": "payment",
+                "send": "payment",
+                "external": "payment",
+                "scheduled": "payment",
+                "loan_repay": "loan",
+                "rewards": "rewards",
+            }.get(kind, "account")
+            detail = f"{owner['email']} · {amount_label}"
+            if kind == "rewards":
+                detail += f" · {req['points']:,} points"
+
+            if action == "decline":
+                delete_hold_transaction(conn, req["transaction_id"])
+                if kind == "rewards":
+                    conn.execute(
+                        "UPDATE users SET reward_points = reward_points + ? WHERE id = ?",
+                        (req["points"], req["user_id"]),
+                    )
+                    title = "Rewards request not completed"
+                    body = f"{req['points']:,} points were returned to your rewards balance."
+                elif kind == "payment":
+                    title = "Payment not completed"
+                    body = (
+                        f"Your payment of {amount_label} to {req['counterparty']} could not be completed. "
+                        "No money left your account."
+                    )
+                elif kind == "scheduled":
+                    title = "Scheduled payment not completed"
+                    body = (
+                        f"Your scheduled payment of {amount_label} to {req['counterparty']} could not be completed. "
+                        "No money left your account."
+                    )
+                elif kind == "loan_repay":
+                    title = "Loan payment not completed"
+                    body = (
+                        f"Your loan payment of {amount_label} could not be completed. "
+                        "No money left your account."
+                    )
+                elif kind in ("transfer", "send", "external"):
+                    recipient = req["counterparty"] if kind != "transfer" else ""
+                    target_text = f" to {recipient}" if recipient else ""
+                    title = "Transfer not completed"
+                    body = (
+                        f"Your transfer of {amount_label}{target_text} could not be completed. "
+                        "No money left your account."
+                    )
+                else:
+                    title = "Request not completed"
+                    body = f"Your request for {amount_label} could not be completed."
+                conn.execute(
+                    "UPDATE money_requests SET status = 'declined', decided_at = ?, decided_by = ? "
+                    "WHERE id = ?",
+                    (now, admin["id"], request_id),
+                )
+                store.notify(conn, req["user_id"], title, body, notify_kind)
+                store.audit(
+                    conn, admin["id"], f"declined {label}", "money_request", request_id, detail
+                )
+            else:
+                account = None
+                if req["account_id"]:
+                    account = conn.execute(
+                        "SELECT * FROM accounts WHERE id = ?", (req["account_id"],)
+                    ).fetchone()
+                if not account:
+                    raise ApiError(404, "Account not found.")
+                if account["status"] != "active" or account["type"] == "card":
+                    raise ApiError(400, "The account is not available for this request.")
+                if kind != "rewards" and account["balance_cents"] < amount:
+                    raise ApiError(400, "The account does not have enough money for this request.")
+
+                if kind == "transfer":
+                    target = conn.execute(
+                        "SELECT * FROM accounts WHERE id = ?", (req["to_account_id"],)
+                    ).fetchone()
+                    if not target:
+                        raise ApiError(404, "Destination account not found.")
+                    if target["status"] != "active" or target["type"] == "card":
+                        raise ApiError(400, "The destination account is not available.")
+                elif kind == "send":
+                    target = conn.execute(
+                        "SELECT * FROM accounts WHERE id = ?", (req["to_account_id"],)
+                    ).fetchone()
+                    if not target:
+                        raise ApiError(404, "Destination account not found.")
+                    if target["status"] != "active" or target["type"] == "card":
+                        raise ApiError(400, "The destination account is not available.")
+                    recipient = conn.execute(
+                        "SELECT * FROM users WHERE id = ?", (req["recipient_user_id"],)
+                    ).fetchone()
+                    if not recipient or recipient["status"] != "active":
+                        raise ApiError(400, "The recipient is not available right now.")
+                elif kind == "loan_repay":
+                    loan = conn.execute(
+                        "SELECT * FROM loans WHERE id = ?", (req["loan_id"],)
+                    ).fetchone()
+                    if not loan or loan["status"] != "approved":
+                        raise ApiError(400, "This loan is no longer open for payments.")
+
+                if kind == "rewards":
+                    conn.execute(
+                        "UPDATE accounts SET balance_cents = balance_cents + ?, updated_at = ? WHERE id = ?",
+                        (amount, now, account["id"]),
+                    )
+                else:
+                    conn.execute(
+                        "UPDATE accounts SET balance_cents = balance_cents - ?, updated_at = ? WHERE id = ?",
+                        (amount, now, account["id"]),
+                    )
+                complete_hold_transaction(
+                    conn,
+                    req["transaction_id"],
+                    account_id=account["id"],
+                    description=req["description"] or f"{label.title()} request",
+                    category=req["category"] or "General",
+                    amount_cents=amount if kind == "rewards" else -amount,
+                    counterparty=req["counterparty"],
+                    created_by=req["user_id"],
+                    now=now,
+                )
+
+                if kind == "transfer":
+                    conn.execute(
+                        "UPDATE accounts SET balance_cents = balance_cents + ?, updated_at = ? WHERE id = ?",
+                        (amount, now, target["id"]),
+                    )
+                    conn.execute(
+                        "INSERT INTO transactions (account_id, description, category, amount_cents, status, "
+                        "occurred_at, reference, created_by, created_at) VALUES (?, ?, 'Transfer', ?, 'completed', ?, ?, ?, ?)",
+                        (
+                            target["id"], f"Transfer from {account['name']}", amount, now,
+                            new_reference(), owner["id"], now,
+                        ),
+                    )
+                elif kind == "send":
+                    conn.execute(
+                        "UPDATE accounts SET balance_cents = balance_cents + ?, updated_at = ? WHERE id = ?",
+                        (amount, now, target["id"]),
+                    )
+                    conn.execute(
+                        "INSERT INTO transactions (account_id, description, category, amount_cents, status, "
+                        "occurred_at, reference, counterparty, created_by, created_at) "
+                        "VALUES (?, ?, 'Transfers', ?, 'completed', ?, ?, ?, ?, ?)",
+                        (
+                            target["id"], f"Received from {owner['name']}", amount, now,
+                            new_reference(), owner["name"], owner["id"], now,
+                        ),
+                    )
+                    store.notify(
+                        conn, recipient["id"], "Money received",
+                        f"{owner['name']} sent {amount_label} to your {target['name']}.",
+                        "payment",
+                    )
+                    if owner["activity_alerts"]:
+                        store.notify(
+                            conn, owner["id"], "Transfer sent",
+                            f"{amount_label} sent to {recipient['name']} from {account['name']}.",
+                            "payment",
+                        )
+                elif kind == "external":
+                    store.notify(
+                        conn, req["user_id"], "External transfer sent",
+                        f"{amount_label} was sent to {req['counterparty']}.",
+                        "payment",
+                    )
+                elif kind == "scheduled":
+                    store.notify(
+                        conn, req["user_id"], "Scheduled payment sent",
+                        f"{amount_label} was paid to {req['counterparty']} from {account['name']}.",
+                        "payment",
+                    )
+                elif kind == "loan_repay":
+                    remaining = max(0, loan["balance_cents"] - amount)
+                    if remaining <= 0:
+                        conn.execute(
+                            "UPDATE loans SET balance_cents = 0, status = 'repaid', next_due_at = NULL "
+                            "WHERE id = ?",
+                            (loan["id"],),
+                        )
+                        store.notify(
+                            conn, req["user_id"], "Loan repaid",
+                            f"You have repaid your {loan['principal_cents'] / 100:,.2f} loan in full.",
+                            "loan",
+                        )
+                    else:
+                        next_due = store.iso(store.utc_now() + timedelta(days=30))
+                        conn.execute(
+                            "UPDATE loans SET balance_cents = ?, next_due_at = ? WHERE id = ?",
+                            (remaining, next_due, loan["id"]),
+                        )
+                        store.notify(
+                            conn, req["user_id"], "Loan payment received",
+                            f"{amount_label} was applied to your loan.",
+                            "loan",
+                        )
+                elif kind == "rewards":
+                    conn.execute(
+                        "INSERT INTO redemptions (user_id, points, amount_cents, account_id, created_at) "
+                        "VALUES (?, ?, ?, ?, ?)",
+                        (req["user_id"], req["points"], amount, account["id"], now),
+                    )
+                    store.notify(
+                        conn, req["user_id"], "Rewards redeemed",
+                        f"{req['points']:,} points became {amount_label} in {account['name']}.",
+                        "rewards",
+                    )
+                conn.execute(
+                    "UPDATE money_requests SET status = 'completed', decided_at = ?, decided_by = ? "
+                    "WHERE id = ?",
+                    (now, admin["id"], request_id),
+                )
+                store.audit(
+                    conn, admin["id"], f"approved {label}", "money_request", request_id, detail
+                )
+
+            updated = conn.execute(
+                MONEY_REQUEST_SELECT + "WHERE m.id = ?", (request_id,)
+            ).fetchone()
+        self._json(200, {"moneyRequest": money_request_json(updated)})
 
     def _admin_overview(self) -> None:
         self._require_user("admin")
@@ -2935,6 +3554,9 @@ class Handler(BaseHTTPRequestHandler):
             pending_loans = conn.execute(
                 "SELECT COUNT(*) FROM loans WHERE status = 'pending'"
             ).fetchone()[0]
+            pending_money_requests = conn.execute(
+                "SELECT COUNT(*) FROM money_requests WHERE status = 'pending'"
+            ).fetchone()[0]
             recent_accounts = conn.execute(
                 "SELECT a.*, u.name AS owner_name, u.email AS owner_email "
                 "FROM accounts a JOIN users u ON u.id = a.user_id "
@@ -2962,6 +3584,7 @@ class Handler(BaseHTTPRequestHandler):
                     "pendingWires": pending_wires,
                     "pendingCardRequests": pending_card_requests,
                     "pendingLoans": pending_loans,
+                    "pendingMoneyRequests": pending_money_requests,
                     "totalBalanceCents": total_balance,
                 },
                 "recentAccounts": [account_json(row) for row in recent_accounts],
@@ -3207,10 +3830,37 @@ class Handler(BaseHTTPRequestHandler):
         replies_by_ticket = {}
         for reply in replies:
             replies_by_ticket.setdefault(reply["ticket_id"], []).append(reply)
-        self._json(
-            200,
-            {"tickets": [support_json(row, replies_by_ticket.get(row["id"], [])) for row in rows]},
-        )
+        tickets = []
+        unread = 0
+        for row in rows:
+            payload = support_json(row, replies_by_ticket.get(row["id"], []))
+            payload["unread"] = support_unread(row, payload, "admin")
+            unread += payload["unread"]
+            tickets.append(payload)
+        self._json(200, {"tickets": tickets, "unread": unread})
+
+    def _admin_support_read(self, ticket_id: int) -> None:
+        self._require_user("admin")
+        data = self._read_json()
+        with self.app.db() as conn, conn:
+            row = conn.execute(
+                "SELECT id FROM support_messages WHERE id = ?", (ticket_id,)
+            ).fetchone()
+            if not row:
+                raise ApiError(404, "Ticket not found.")
+            marker = support_apply_read(conn, ticket_id, "support", data.get("through"))
+        self._json(200, {"ok": True, "readAt": marker})
+
+    def _admin_support_typing(self, ticket_id: int) -> None:
+        self._require_user("admin")
+        with self.app.db() as conn:
+            row = conn.execute(
+                "SELECT id FROM support_messages WHERE id = ?", (ticket_id,)
+            ).fetchone()
+        if not row:
+            raise ApiError(404, "Ticket not found.")
+        mark_typing(ticket_id, "support")
+        self._json(200, {"ok": True})
 
     def _admin_support_reply(self, ticket_id: int) -> None:
         admin = self._require_user("admin")
@@ -3225,12 +3875,13 @@ class Handler(BaseHTTPRequestHandler):
             row = conn.execute("SELECT * FROM support_messages WHERE id = ?", (ticket_id,)).fetchone()
             if not row:
                 raise ApiError(404, "Ticket not found.")
-            now = store.iso_now()
+            now = support_now()
             final_reply = reply or row["reply"]
             conn.execute(
                 "UPDATE support_messages SET reply = ?, status = ?, replied_at = ? WHERE id = ?",
                 (final_reply, status, now, ticket_id),
             )
+            support_apply_read(conn, ticket_id, "support", data.get("through"))
             if reply:
                 conn.execute(
                     "INSERT INTO support_replies (ticket_id, author, author_id, body, created_at) "
@@ -3286,7 +3937,7 @@ class Handler(BaseHTTPRequestHandler):
                     (deposit["amount_cents"], now, account["id"]),
                 )
                 reference = f" ••{deposit['check_number']}" if deposit["check_number"] else ""
-                label = f"Deposit from {sender}" if sender else "Mobile deposit approved"
+                label = f"Deposit from {sender}" if sender else "Mobile deposit"
                 conn.execute(
                     "INSERT INTO transactions (account_id, description, category, amount_cents, status, "
                     "occurred_at, reference, counterparty, created_by, created_at) "
@@ -3300,11 +3951,11 @@ class Handler(BaseHTTPRequestHandler):
             store.notify(
                 conn,
                 deposit["user_id"],
-                "Deposit approved" if status == "approved" else "Deposit rejected",
+                "Deposit cleared" if status == "approved" else "Deposit not completed",
                 (
                     f"{deposit['amount_cents'] / 100:,.2f} was added to {account['name']}."
                     if status == "approved"
-                    else f"Your {deposit['amount_cents'] / 100:,.2f} deposit was not accepted. Contact support for details."
+                    else f"Your {deposit['amount_cents'] / 100:,.2f} deposit could not be completed. Contact support for details."
                 ),
                 "deposit",
             )
@@ -3508,7 +4159,7 @@ class Handler(BaseHTTPRequestHandler):
             conn.execute(
                 "INSERT INTO transactions (account_id, description, category, amount_cents, status, "
                 "occurred_at, reference, created_by, created_at) VALUES (?, ?, 'Adjustment', ?, 'completed', ?, ?, ?, ?)",
-                (account_id, f"Admin adjustment — {reason}"[:100], amount, now, new_reference(), admin["id"], now),
+                (account_id, f"Account adjustment — {reason}"[:100], amount, now, new_reference(), admin["id"], now),
             )
             store.audit(
                 conn,
@@ -3601,6 +4252,13 @@ class Handler(BaseHTTPRequestHandler):
             old = conn.execute("SELECT * FROM transactions WHERE id = ?", (txn_id,)).fetchone()
             if not old:
                 raise ApiError(404, "Transaction not found.")
+            linked = conn.execute(
+                "SELECT 1 FROM money_requests WHERE transaction_id = ? AND status = 'pending' "
+                "UNION ALL SELECT 1 FROM wire_requests WHERE transaction_id = ? AND status = 'pending'",
+                (txn_id, txn_id),
+            ).fetchone()
+            if linked:
+                raise ApiError(400, "This transaction is linked to a pending request. Process the request first.")
             account_id = clean_int(data.get("accountId", old["account_id"]), "Account", 1)
             new_account = conn.execute("SELECT * FROM accounts WHERE id = ?", (account_id,)).fetchone()
             if not new_account:
@@ -3654,6 +4312,13 @@ class Handler(BaseHTTPRequestHandler):
             old = conn.execute("SELECT * FROM transactions WHERE id = ?", (txn_id,)).fetchone()
             if not old:
                 raise ApiError(404, "Transaction not found.")
+            linked = conn.execute(
+                "SELECT 1 FROM money_requests WHERE transaction_id = ? AND status = 'pending' "
+                "UNION ALL SELECT 1 FROM wire_requests WHERE transaction_id = ? AND status = 'pending'",
+                (txn_id, txn_id),
+            ).fetchone()
+            if linked:
+                raise ApiError(400, "This transaction is linked to a pending request. Process the request first.")
             conn.execute(
                 "UPDATE accounts SET balance_cents = balance_cents - ?, updated_at = ? WHERE id = ?",
                 (old["amount_cents"], store.iso_now(), old["account_id"]),
