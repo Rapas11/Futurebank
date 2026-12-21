@@ -224,9 +224,10 @@
   // Support centre, live chat and More page strings composed at runtime.
   Object.assign(MESSAGES.en, {
     supportGreeting: 'Hi {name}',
-    supportStatusOnline: 'Online now · replies in under a minute',
-    supportStatusAway: "Away right now · leave a message and we'll reply here",
-    supportChatAway: "Away · we'll reply here when we're back",
+    supportStatusOnline: 'Online · replies in under a minute',
+    supportStatusAway: "Away · we'll reply here",
+    supportChatOnline: 'Online now',
+    supportChatAway: "Away · we'll reply here",
     supportSheetOnline: 'Futurebank Care is online now — average reply under a minute.',
     supportSheetAway: "Futurebank Care is away right now — leave a message and we'll reply here.",
     supportPillOnline: 'Online',
@@ -262,9 +263,10 @@
 
   Object.assign(MESSAGES.es, {
     supportGreeting: 'Hola, {name}',
-    supportStatusOnline: 'En línea ahora · respondemos en menos de un minuto',
-    supportStatusAway: 'No estamos en línea ahora · deja un mensaje y te responderemos aquí',
-    supportChatAway: 'No estamos en línea · te responderemos aquí cuando volvamos',
+    supportStatusOnline: 'En línea · respuestas en <1 min',
+    supportStatusAway: 'Ausente · respondemos aquí',
+    supportChatOnline: 'En línea ahora',
+    supportChatAway: 'Ausente · respondemos aquí',
     supportSheetOnline: 'Futurebank Care está en línea ahora: respuesta media en menos de un minuto.',
     supportSheetAway: 'Futurebank Care no está en línea ahora: deja un mensaje y te responderemos aquí.',
     supportPillOnline: 'En línea',
@@ -300,9 +302,10 @@
 
   Object.assign(MESSAGES.fr, {
     supportGreeting: 'Bonjour {name}',
-    supportStatusOnline: 'En ligne · réponse en moins d’une minute',
-    supportStatusAway: 'Absent pour le moment · laissez un message, nous répondrons ici',
-    supportChatAway: 'Absent · nous répondrons ici à notre retour',
+    supportStatusOnline: 'En ligne · réponse en <1 min',
+    supportStatusAway: 'Absent · nous répondons ici',
+    supportChatOnline: 'En ligne',
+    supportChatAway: 'Absent · nous répondons ici',
     supportSheetOnline: 'Futurebank Care est en ligne — délai de réponse moyen inférieur à une minute.',
     supportSheetAway: 'Futurebank Care est absent pour le moment — laissez un message, nous répondrons ici.',
     supportPillOnline: 'En ligne',
@@ -338,9 +341,10 @@
 
   Object.assign(MESSAGES.de, {
     supportGreeting: 'Hallo {name}',
-    supportStatusOnline: 'Jetzt online · Antwort in unter einer Minute',
-    supportStatusAway: 'Gerade abwesend · hinterlassen Sie eine Nachricht, wir antworten hier',
-    supportChatAway: 'Abwesend · wir antworten hier, sobald wir zurück sind',
+    supportStatusOnline: 'Online · Antwort in unter 1 Min.',
+    supportStatusAway: 'Abwesend · wir antworten hier',
+    supportChatOnline: 'Jetzt online',
+    supportChatAway: 'Abwesend · wir antworten hier',
     supportSheetOnline: 'Futurebank Care ist jetzt online — durchschnittliche Antwort in unter einer Minute.',
     supportSheetAway: 'Futurebank Care ist gerade abwesend — hinterlassen Sie eine Nachricht, wir antworten hier.',
     supportPillOnline: 'Online',
@@ -376,9 +380,10 @@
 
   Object.assign(MESSAGES.vi, {
     supportGreeting: 'Xin chào {name}',
-    supportStatusOnline: 'Đang trực tuyến · phản hồi trong chưa đầy một phút',
-    supportStatusAway: 'Hiện không trực tuyến · để lại tin nhắn, chúng tôi sẽ trả lời tại đây',
-    supportChatAway: 'Không trực tuyến · chúng tôi sẽ trả lời tại đây khi quay lại',
+    supportStatusOnline: 'Trực tuyến · phản hồi dưới 1 phút',
+    supportStatusAway: 'Vắng mặt · trả lời tại đây',
+    supportChatOnline: 'Đang trực tuyến',
+    supportChatAway: 'Vắng mặt · trả lời tại đây',
     supportSheetOnline: 'Futurebank Care đang trực tuyến — thời gian phản hồi trung bình dưới một phút.',
     supportSheetAway: 'Futurebank Care hiện không trực tuyến — hãy để lại tin nhắn, chúng tôi sẽ trả lời tại đây.',
     supportPillOnline: 'Trực tuyến',
@@ -414,9 +419,10 @@
 
   Object.assign(MESSAGES.th, {
     supportGreeting: 'สวัสดี {name}',
-    supportStatusOnline: 'ออนไลน์อยู่ · ตอบกลับภายในไม่ถึงหนึ่งนาที',
-    supportStatusAway: 'ไม่อยู่ขณะนี้ · ฝากข้อความไว้ แล้วเราจะตอบกลับที่นี่',
-    supportChatAway: 'ไม่อยู่ · เราจะตอบกลับที่นี่เมื่อเรากลับมา',
+    supportStatusOnline: 'ออนไลน์ · ตอบกลับภายใน 1 นาที',
+    supportStatusAway: 'ไม่อยู่ · ตอบกลับที่นี่',
+    supportChatOnline: 'ออนไลน์อยู่',
+    supportChatAway: 'ไม่อยู่ · ตอบกลับที่นี่',
     supportSheetOnline: 'Futurebank Care ออนไลน์อยู่ขณะนี้ — เวลาตอบกลับเฉลี่ยไม่ถึงหนึ่งนาที',
     supportSheetAway: 'Futurebank Care ไม่อยู่ขณะนี้ — ฝากข้อความไว้ แล้วเราจะตอบกลับที่นี่',
     supportPillOnline: 'ออนไลน์',

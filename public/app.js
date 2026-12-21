@@ -2004,8 +2004,8 @@
     }
     if (supportHeroStatusEl) {
       supportHeroStatusEl.textContent = online
-        ? i18nText('supportStatusOnline', {}, 'Online now · replies in under a minute')
-        : i18nText('supportStatusAway', {}, "Away right now · leave a message and we'll reply here");
+        ? i18nText('supportStatusOnline', {}, 'Online · replies in under a minute')
+        : i18nText('supportStatusAway', {}, "Away · we'll reply here");
     }
     if (supportPillStatusEl) {
       supportPillStatusEl.textContent = online
@@ -2014,8 +2014,8 @@
     }
     if (supportChatStatusEl) {
       supportChatStatusEl.textContent = online
-        ? i18nText('supportStatusOnline', {}, 'Online now · replies in under a minute')
-        : i18nText('supportChatAway', {}, "Away · we'll reply here when we're back");
+        ? i18nText('supportChatOnline', {}, 'Online now')
+        : i18nText('supportChatAway', {}, "Away · we'll reply here");
     }
     if (supportSheetStatusEl) {
       supportSheetStatusEl.textContent = online
