@@ -49,6 +49,26 @@
     other: 'Card',
   }[brand] || 'Card');
 
+  const SUPPORT_TOPIC_LABELS = {
+    transfers: 'Transfers',
+    cards: 'Cards & payments',
+    account: 'Account & deposits',
+    bills: 'Bills & loans',
+    fraud: 'Report fraud',
+    other: 'General',
+  };
+
+  const FAQ_LANGUAGES = [
+    { code: 'en', label: 'English' },
+    { code: 'es', label: 'Español' },
+    { code: 'fr', label: 'Français' },
+    { code: 'de', label: 'Deutsch' },
+    { code: 'vi', label: 'Tiếng Việt' },
+    { code: 'th', label: 'ไทย' },
+  ];
+
+  const topicLabel = (category) => SUPPORT_TOPIC_LABELS[category] || SUPPORT_TOPIC_LABELS.other;
+
   const shortDate = (iso) => {
     if (!iso) return '—';
     const d = new Date(iso);
@@ -130,6 +150,8 @@
     supportUnread: 0,
     supportListSig: '',
     openTicketId: null,
+    faqs: [],
+    security: null,
     deposits: [],
     wires: [],
     moneyRequests: [],
@@ -162,6 +184,13 @@
     cardRequestList: document.getElementById('cardRequestList'),
     loanList: document.getElementById('loanList'),
     supportList: document.getElementById('supportList'),
+    supportCategoryFilter: document.getElementById('supportCategoryFilter'),
+    supportSummary: document.getElementById('supportSummary'),
+    faqList: document.getElementById('faqList'),
+    faqCategoryFilter: document.getElementById('faqCategoryFilter'),
+    newFaqBtn: document.getElementById('newFaqBtn'),
+    recoveryHealth: document.getElementById('recoveryHealth'),
+    securitySummary: document.getElementById('securitySummary'),
     customerSearch: document.getElementById('customerSearch'),
     accountSearch: document.getElementById('accountSearch'),
     accountStatus: document.getElementById('accountStatus'),
@@ -187,6 +216,8 @@
     loans: { title: 'Loans', eyebrow: 'Review queue' },
     deposits: { title: 'Deposits', eyebrow: 'Review queue' },
     support: { title: 'Support', eyebrow: 'Customer inbox' },
+    faqs: { title: 'FAQs', eyebrow: 'Help centre' },
+    security: { title: 'Security', eyebrow: 'Admin protection' },
     audit: { title: 'Audit log', eyebrow: 'Governance' },
   };
 
@@ -203,12 +234,15 @@
   // ------------------------------------------------------------------ modal
 
   let lastFocus = null;
+  let recoveryModalCodes = [];
 
-  function openModal({ kicker = '', title = '', body = '', focus = '' }) {
+  function openModal({ kicker = '', title = '', body = '', focus = '', wide = false }) {
     lastFocus = document.activeElement;
     els.modalKicker.textContent = kicker;
     els.modalTitle.textContent = title;
     els.modalBody.innerHTML = body;
+    const panel = els.modal.querySelector('.modal__panel');
+    if (panel) panel.classList.toggle('modal__panel--wide', Boolean(wide));
     els.modal.classList.add('is-open');
     els.modal.setAttribute('aria-hidden', 'false');
     document.body.style.overflow = 'hidden';
@@ -220,12 +254,22 @@
   function closeModal() {
     if (!els.modal.classList.contains('is-open')) return;
     state.openTicketId = null;
+    recoveryModalCodes = [];
     els.modal.classList.remove('is-open');
     els.modal.setAttribute('aria-hidden', 'true');
     els.modalBody.innerHTML = '';
+    const panel = els.modal.querySelector('.modal__panel');
+    if (panel) panel.classList.remove('modal__panel--wide');
     document.body.style.overflow = '';
     if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus({ preventScroll: true });
     lastFocus = null;
+  }
+
+  function setInlineError(form, message) {
+    const box = form.querySelector('.form-error');
+    if (!box) return;
+    box.textContent = message || '';
+    box.hidden = !message;
   }
 
   function formError(message) {
@@ -323,6 +367,8 @@
       else if (name === 'loans') await loadLoans();
       else if (name === 'deposits') await loadDeposits();
       else if (name === 'support') await loadSupport();
+      else if (name === 'faqs') await loadFaqs();
+      else if (name === 'security') await loadSecurity();
       else if (name === 'audit') await loadAudit();
     } catch (err) {
       toast(err.message || 'Could not load this view.', true);
@@ -1705,16 +1751,20 @@
   }
 
   function supportListSignature() {
-    return JSON.stringify(
+    return JSON.stringify([
+      els.supportCategoryFilter ? els.supportCategoryFilter.value : '',
       state.support.map((t) => [
         t.id,
         t.status,
+        t.category || 'other',
+        t.subject || '',
+        t.body || '',
         (t.messages || []).length,
         t.unread || 0,
         t.typing ? Boolean(t.typing.customer) : false,
         t.reply || '',
       ]),
-    );
+    ]);
   }
 
   function ticketSignature(ticket) {
@@ -1784,36 +1834,46 @@
   }
 
   function renderSupport() {
-    const rows = state.support;
+    const all = state.support;
+    const filter = els.supportCategoryFilter ? els.supportCategoryFilter.value : '';
+    const rows = filter ? all.filter((t) => (t.category || 'other') === filter) : all;
     const signature = supportListSignature();
     if (signature === state.supportListSig) return;
     state.supportListSig = signature;
+    if (els.supportSummary) {
+      els.supportSummary.textContent = all.length
+        ? `${rows.length} of ${all.length} conversation${all.length === 1 ? '' : 's'} · ${state.supportUnread} unread`
+        : 'No conversations';
+    }
     if (!rows.length) {
-      els.supportList.innerHTML = '<p class="table-empty">No support requests.</p>';
+      els.supportList.innerHTML = `<p class="table-empty">${
+        all.length ? 'No conversations in this topic.' : 'No support requests.'
+      }</p>`;
       return;
     }
     els.supportList.innerHTML = `
       <table class="data">
         <thead>
-          <tr><th>Customer</th><th>Request</th><th>Status</th><th>Received</th><th>Actions</th></tr>
+          <tr><th>Customer</th><th>Request</th><th>Topic</th><th>Status</th><th>Received</th><th>Actions</th></tr>
         </thead>
         <tbody>
           ${rows.map((t) => `
-            <tr data-action="reply-ticket" data-id="${t.id}" title="Open the conversation" style="cursor:pointer">
+            <tr class="${t.unread ? 'is-unread' : ''}" data-action="reply-ticket" data-id="${t.id}" title="Open the conversation" style="cursor:pointer">
               <td>
                 <div class="cell-entity">
                   <span class="entity-mark">${esc(initials(t.ownerName))}</span>
                   <span class="cell-entity__main">
-                    <span class="cell-entity__name">${esc(t.ownerName)}</span>
+                    <span class="cell-entity__name">${esc(t.ownerName)}${t.unread ? ` <span class="unread-badge">${t.unread}</span>` : ''}</span>
                     <span class="cell-entity__meta">${esc(t.ownerEmail || '')}</span>
                   </span>
                 </div>
               </td>
-              <td style="max-width:380px">
+              <td style="max-width:340px">
                 <strong>${esc(t.subject)}</strong>
                 <div class="cell-entity__meta" style="white-space:normal">${esc(t.body)}</div>
                 <div class="cell-entity__meta">${(t.messages || []).length} message${(t.messages || []).length === 1 ? '' : 's'}${t.unread ? ` · <strong>${t.unread} new</strong>` : ''}${t.typing && t.typing.customer ? ' · typing…' : ''}${t.reply ? ` · last reply: ${esc(t.reply)}` : ''}</div>
               </td>
+              <td><span class="pill pill--topic">${esc(topicLabel(t.category))}</span></td>
               <td><span class="pill pill--${t.status === 'closed' ? 'suspended' : t.status === 'answered' ? 'active' : 'pending'}">${esc(t.status)}</span></td>
               <td>${esc(dateTime(t.createdAt))}</td>
               <td>
@@ -1834,8 +1894,9 @@
       title: ticket.subject,
       focus: 'textarea[name="reply"]',
       body: `
-        <div class="confirm-copy">
-          <strong>${esc(ticket.ownerName)}</strong> · ${esc(ticket.ownerEmail || '')}
+        <div class="confirm-copy ticket-meta">
+          <span><strong>${esc(ticket.ownerName)}</strong> · ${esc(ticket.ownerEmail || '')}</span>
+          <span class="pill pill--topic">${esc(topicLabel(ticket.category))}</span>
         </div>
         <ol class="ticket-thread" id="ticketThread" data-signature="${esc(ticketSignature(ticket))}">
           ${ticketMessagesHtml(ticket)}
@@ -1910,6 +1971,371 @@
         });
         toast('Ticket closed.');
         await loadSupport();
+      },
+    });
+  }
+
+  // --------------------------------------------------------------- security
+
+  function recoveryPill(recovery) {
+    const total = Number((recovery && recovery.total) || 0);
+    const remaining = Number((recovery && recovery.remaining) || 0);
+    if (!total) return { label: 'Not generated', cls: 'pill--suspended' };
+    if (!remaining) return { label: 'No codes left', cls: 'pill--suspended' };
+    if (remaining <= 2) return { label: `${remaining} left`, cls: 'pill--pending' };
+    return { label: `${remaining} of ${total} left`, cls: 'pill--active' };
+  }
+
+  function renderSecurity() {
+    const recovery = state.security || { total: 0, remaining: 0, used: 0, generatedAt: null, lastUsedAt: null };
+    const total = Number(recovery.total || 0);
+    const remaining = Number(recovery.remaining || 0);
+    const used = Number(recovery.used || 0);
+    if (els.recoveryHealth) {
+      const pill = recoveryPill(recovery);
+      els.recoveryHealth.className = `pill ${pill.cls}`;
+      els.recoveryHealth.textContent = pill.label;
+    }
+    if (!els.securitySummary) return;
+    let summary;
+    if (!total) summary = 'No recovery codes exist yet. Generate a set so you can reset the admin password without email.';
+    else if (!remaining) summary = 'All recovery codes have been used. Generate a new set now so you are not locked out.';
+    else summary = `${remaining} of ${total} single-use recovery codes remain. Each code resets the admin password once.`;
+    const dots = total
+      ? Array.from({ length: total }, (_, index) => `<i class="${index < remaining ? 'is-live' : ''}"></i>`).join('')
+      : '';
+    els.securitySummary.innerHTML = `
+      <p class="security-lede">${esc(summary)}</p>
+      ${total ? `<div class="recovery-meter" aria-hidden="true">${dots}</div>` : ''}
+      <dl class="security-facts">
+        <div><dt>Codes generated</dt><dd>${total ? `${used} used · ${remaining} ready` : '—'}</dd></div>
+        <div><dt>Last generated</dt><dd>${esc(recovery.generatedAt ? dateTime(recovery.generatedAt) : 'Not generated')}</dd></div>
+        <div><dt>Last used</dt><dd>${esc(recovery.lastUsedAt ? dateTime(recovery.lastUsedAt) : 'Never')}</dd></div>
+        <div><dt>Storage</dt><dd>Hashed at rest · shown once</dd></div>
+      </dl>`;
+  }
+
+  async function loadSecurity() {
+    const data = await api('/api/admin/security');
+    state.security = data.recovery || null;
+    renderSecurity();
+  }
+
+  async function submitRecovery(form) {
+    setInlineError(form, '');
+    const data = Object.fromEntries(new FormData(form).entries());
+    const password = String(data.password || '');
+    if (!password) {
+      setInlineError(form, 'Enter your current admin password.');
+      const field = form.querySelector('[name="password"]');
+      if (field) field.focus();
+      return;
+    }
+    const button = form.querySelector('[type="submit"]');
+    const label = button ? button.textContent : '';
+    if (button) {
+      button.disabled = true;
+      button.textContent = 'Generating…';
+    }
+    try {
+      const result = await api('/api/admin/security/recovery-codes', {
+        method: 'POST',
+        body: { password },
+      });
+      form.reset();
+      state.security = result.recovery || state.security;
+      renderSecurity();
+      toast('New recovery codes generated. Save them now.');
+      showRecoveryCodes(result.recoveryCodes || []);
+    } catch (err) {
+      setInlineError(form, err.message || 'Could not generate new recovery codes.');
+      const field = form.querySelector('[name="password"]');
+      if (field) {
+        field.focus();
+        field.select();
+      }
+    } finally {
+      if (button) {
+        button.disabled = false;
+        button.textContent = label;
+      }
+    }
+  }
+
+  function showRecoveryCodes(codes) {
+    recoveryModalCodes = Array.isArray(codes) ? codes.slice() : [];
+    if (!recoveryModalCodes.length) return;
+    openModal({
+      kicker: 'New recovery codes',
+      title: 'Save these codes now',
+      body: `
+        <p class="confirm-copy">These ${recoveryModalCodes.length} single-use codes are shown once. Every previous code has been disabled. Keep them somewhere safe.</p>
+        <ol class="recovery-code-list" id="recoveryCodeList">
+          ${recoveryModalCodes.map((code) => `<li><code>${esc(code)}</code></li>`).join('')}
+        </ol>
+        <p class="recovery-notice" id="recoveryModalNotice" role="status" hidden></p>
+        <div class="form-actions" style="margin-top:14px;flex-wrap:wrap">
+          <button class="btn btn--ghost" type="button" data-recovery-copy>Copy codes</button>
+          <button class="btn btn--ghost" type="button" data-recovery-download>Download .txt</button>
+          <button class="btn btn--primary" type="button" data-action="modal-close">Done</button>
+        </div>`,
+    });
+  }
+
+  function recoveryNotice(message) {
+    const box = document.getElementById('recoveryModalNotice');
+    if (!box) return;
+    box.textContent = message || '';
+    box.hidden = !message;
+  }
+
+  async function copyRecoveryCodes() {
+    if (!recoveryModalCodes.length) return;
+    const text = recoveryModalCodes.join('\n');
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand('copy');
+        area.remove();
+      }
+      recoveryNotice('Recovery codes copied.');
+    } catch (err) {
+      recoveryNotice('Could not copy automatically. Select the codes and copy them manually.');
+    }
+  }
+
+  function downloadRecoveryCodes() {
+    if (!recoveryModalCodes.length) return;
+    const content = [
+      'Futurebank admin recovery codes',
+      'Each code can be used once to reset the admin password.',
+      'Keep these codes somewhere safe.',
+      '',
+      ...recoveryModalCodes,
+      '',
+    ].join('\n');
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'futurebank-admin-recovery-codes.txt';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    recoveryNotice('Recovery codes downloaded.');
+  }
+
+  // ------------------------------------------------------------------- faqs
+
+  function findFaq(id) {
+    return state.faqs.find((item) => String(item.id) === String(id)) || null;
+  }
+
+  async function loadFaqs() {
+    const data = await api('/api/admin/faqs');
+    state.faqs = data.faqs || [];
+    renderFaqs();
+  }
+
+  function renderFaqs() {
+    const filter = els.faqCategoryFilter ? els.faqCategoryFilter.value : '';
+    const rows = filter ? state.faqs.filter((f) => (f.category || 'other') === filter) : state.faqs;
+    if (!rows.length) {
+      els.faqList.innerHTML = `<p class="table-empty">${
+        state.faqs.length
+          ? 'No FAQs in this topic.'
+          : 'No FAQs yet. Add one to show it in the customer Service Centre.'
+      }</p>`;
+      return;
+    }
+    els.faqList.innerHTML = `
+      <table class="data">
+        <thead>
+          <tr><th>Question</th><th>Topic</th><th>Order</th><th>Status</th><th>Updated</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          ${rows.map((f) => {
+            const en = (f.translations && f.translations.en) || {};
+            return `
+              <tr data-action="edit-faq" data-id="${f.id}" title="Edit this FAQ" style="cursor:pointer">
+                <td style="max-width:420px">
+                  <strong>${esc(en.q || '(missing English question)')}</strong>
+                  <div class="cell-entity__meta" style="white-space:normal">${esc(en.a || '')}</div>
+                </td>
+                <td><span class="pill pill--topic">${esc(topicLabel(f.category))}</span></td>
+                <td>${esc(f.sortOrder)}</td>
+                <td>
+                  <span class="pill ${f.enabled ? 'pill--active' : 'pill--suspended'}">${f.enabled ? 'Visible' : 'Hidden'}</span>
+                  ${f.popular ? '<span class="pill pill--pending">Popular</span>' : ''}
+                </td>
+                <td>${esc(shortDate(f.updatedAt))}</td>
+                <td>
+                  <div class="row-actions">
+                    <button type="button" data-action="edit-faq" data-id="${f.id}">Edit</button>
+                    <button type="button" class="is-danger" data-action="delete-faq" data-id="${f.id}">Delete</button>
+                  </div>
+                </td>
+              </tr>`;
+          }).join('')}
+        </tbody>
+      </table>`;
+  }
+
+  function openFaqModal(faq) {
+    const editing = Boolean(faq);
+    const tr = (faq && faq.translations) || {};
+    const langBlocks = FAQ_LANGUAGES.map(({ code, label }) => {
+      const entry = tr[code] || {};
+      return `
+        <details class="faq-lang" data-faq-lang="${code}" ${code === 'en' ? 'open' : ''}>
+          <summary>
+            <span class="faq-lang__code">${esc(code.toUpperCase())}</span>
+            <span class="faq-lang__name">${esc(label)}</span>
+            <span class="faq-lang__preview">${esc(entry.q || 'Not written yet')}</span>
+          </summary>
+          <div class="faq-lang__fields">
+            <label class="field">
+              <span>Question (${esc(label)})</span>
+              <input name="q_${code}" data-faq-q value="${esc(entry.q || '')}" maxlength="180" placeholder="Question shown to customers" required>
+            </label>
+            <label class="field">
+              <span>Answer (${esc(label)})</span>
+              <textarea name="a_${code}" data-faq-a rows="3" maxlength="2400" placeholder="Answer shown to customers" required>${esc(entry.a || '')}</textarea>
+            </label>
+          </div>
+        </details>`;
+    }).join('');
+    openModal({
+      kicker: editing ? 'Edit FAQ' : 'New FAQ',
+      title: editing ? ((tr.en && tr.en.q) || 'Edit FAQ') : 'Add a help centre FAQ',
+      wide: true,
+      focus: 'input[name="q_en"]',
+      body: `
+        <form class="form" data-form="faq" data-faq-id="${editing ? faq.id : ''}" novalidate>
+          <div class="faq-meta-grid">
+            <label class="field">
+              <span>Topic</span>
+              <select name="category">
+                ${Object.keys(SUPPORT_TOPIC_LABELS).map((key) => `
+                  <option value="${key}" ${(faq ? faq.category : 'other') === key ? 'selected' : ''}>${esc(topicLabel(key))}</option>
+                `).join('')}
+              </select>
+            </label>
+            <label class="field">
+              <span>Sort order</span>
+              <input name="sortOrder" type="number" min="0" max="9999" step="1" value="${esc(faq ? faq.sortOrder : 100)}">
+            </label>
+            <label class="check-field">
+              <input name="popular" type="checkbox" ${faq && faq.popular ? 'checked' : ''}>
+              <span>Show in popular answers</span>
+            </label>
+            <label class="check-field">
+              <input name="enabled" type="checkbox" ${!faq || faq.enabled ? 'checked' : ''}>
+              <span>Visible in the Service Centre</span>
+            </label>
+          </div>
+          <div class="faq-langs">
+            ${langBlocks}
+          </div>
+          <p class="form-error" role="alert" hidden></p>
+          <div class="form-actions">
+            <button class="btn btn--ghost" type="button" data-action="modal-close">Cancel</button>
+            <button class="btn btn--primary" type="submit">${editing ? 'Save changes' : 'Add FAQ'}</button>
+          </div>
+        </form>`,
+    });
+  }
+
+  async function submitFaq(form) {
+    const errBox = form.querySelector('.form-error');
+    const showError = (message) => {
+      if (!errBox) return;
+      errBox.textContent = message;
+      errBox.hidden = false;
+    };
+    if (errBox) errBox.hidden = true;
+
+    const category = form.querySelector('[name="category"]').value;
+    if (!Object.prototype.hasOwnProperty.call(SUPPORT_TOPIC_LABELS, category)) {
+      showError('Choose a topic.');
+      return;
+    }
+    const orderField = form.querySelector('[name="sortOrder"]');
+    const rawOrder = String(orderField.value || '').trim();
+    const sortOrder = rawOrder === '' ? 100 : Number(rawOrder);
+    if (!Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 9999) {
+      showError('Enter a sort order from 0 to 9999.');
+      orderField.focus();
+      return;
+    }
+    const popular = form.querySelector('[name="popular"]').checked;
+    const enabled = form.querySelector('[name="enabled"]').checked;
+
+    const translations = {};
+    for (const { code, label } of FAQ_LANGUAGES) {
+      const block = form.querySelector(`[data-faq-lang="${code}"]`);
+      const qField = block.querySelector('[data-faq-q]');
+      const aField = block.querySelector('[data-faq-a]');
+      const q = qField.value.trim();
+      const a = aField.value.trim();
+      if (!q || !a) {
+        if (block.tagName === 'DETAILS') block.open = true;
+        showError(`Add the question and answer in ${label}.`);
+        const target = !q ? qField : aField;
+        if (target) target.focus();
+        return;
+      }
+      translations[code] = { q, a };
+    }
+
+    const faqId = form.dataset.faqId || '';
+    const button = form.querySelector('[type="submit"]');
+    const label = button ? button.textContent : '';
+    if (button) {
+      button.disabled = true;
+      button.textContent = 'Saving…';
+    }
+    try {
+      const body = { category, popular, sortOrder, enabled, translations };
+      if (faqId) {
+        await api(`/api/admin/faqs/${faqId}`, { method: 'PATCH', body });
+        toast('FAQ updated.');
+      } else {
+        await api('/api/admin/faqs', { method: 'POST', body });
+        toast('FAQ added.');
+      }
+      closeModal();
+      await loadFaqs().catch(() => toast('FAQ saved, but the list could not be refreshed.', true));
+    } catch (err) {
+      showError(err.message || 'Could not save the FAQ.');
+      if (button) {
+        button.disabled = false;
+        button.textContent = label;
+      }
+    }
+  }
+
+  function deleteFaq(faq) {
+    const title = (faq.translations && faq.translations.en && faq.translations.en.q) || 'this FAQ';
+    confirmDialog({
+      kicker: 'Delete FAQ',
+      title: `Delete “${title}”?`,
+      message: 'It is removed from the customer Service Centre straight away. This cannot be undone.',
+      confirmLabel: 'Delete FAQ',
+      danger: true,
+      onConfirm: async () => {
+        await api(`/api/admin/faqs/${faq.id}`, { method: 'DELETE' });
+        toast('FAQ deleted.');
+        await loadFaqs();
       },
     });
   }
@@ -2054,12 +2480,32 @@
       return;
     }
 
+    const recoveryCopy = target.closest('[data-recovery-copy]');
+    if (recoveryCopy) {
+      copyRecoveryCodes();
+      return;
+    }
+
+    const recoveryDownload = target.closest('[data-recovery-download]');
+    if (recoveryDownload) {
+      downloadRecoveryCodes();
+      return;
+    }
+
     const action = target.closest('[data-action]');
     if (!action) return;
     const id = action.dataset.id;
     const kind = action.dataset.action;
 
-    if (kind === 'new-customer') {
+    if (kind === 'new-faq') {
+      openFaqModal(null);
+    } else if (kind === 'edit-faq') {
+      const faq = findFaq(id);
+      if (faq) openFaqModal(faq);
+    } else if (kind === 'delete-faq') {
+      const faq = findFaq(id);
+      if (faq) deleteFaq(faq);
+    } else if (kind === 'new-customer') {
       openModal({ kicker: 'New customer', title: 'Create a customer login', body: customerForm(null) });
     } else if (kind === 'edit-customer') {
       const customer = findCustomer(id);
@@ -2164,6 +2610,8 @@
     else if (kind === 'card-request-decide') submitCardRequestDecision(form);
     else if (kind === 'loan-decide') submitLoanDecision(form);
     else if (kind === 'ticket') submitTicket(form);
+    else if (kind === 'recovery') submitRecovery(form);
+    else if (kind === 'faq') submitFaq(form);
   });
 
   document.addEventListener('keydown', (event) => {
@@ -2200,6 +2648,15 @@
   bindSearch(els.txnSearch, loadTransactions);
   els.accountStatus.addEventListener('change', () => loadAccounts().catch((err) => toast(err.message, true)));
   els.txnStatus.addEventListener('change', () => loadTransactions().catch((err) => toast(err.message, true)));
+  if (els.supportCategoryFilter) {
+    els.supportCategoryFilter.addEventListener('change', () => {
+      state.supportListSig = '';
+      renderSupport();
+    });
+  }
+  if (els.faqCategoryFilter) {
+    els.faqCategoryFilter.addEventListener('change', renderFaqs);
+  }
 
   window.addEventListener('hashchange', () => {
     const name = window.location.hash.replace('#', '');

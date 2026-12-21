@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#071a33">
+  <meta name="theme-color" content="#f3f6fb">
   <meta name="robots" content="noindex">
   <title>Back office · Futurebank</title>
   <link rel="stylesheet" href="admin.css">
@@ -99,6 +99,12 @@
         <button class="nav-item" data-view="support">
           <svg class="icon"><use href="#a-mail"/></svg><span>Support</span>
           <span class="nav-badge" id="supportBadge" hidden></span>
+        </button>
+        <button class="nav-item" data-view="faqs">
+          <svg class="icon"><use href="#a-list"/></svg><span>FAQs</span>
+        </button>
+        <button class="nav-item" data-view="security">
+          <svg class="icon"><use href="#a-shield"/></svg><span>Security</span>
         </button>
         <button class="nav-item" data-view="audit">
           <svg class="icon"><use href="#a-shield"/></svg><span>Audit log</span>
@@ -276,9 +282,90 @@
           <section class="card">
             <header class="card__head">
               <h2>Support inbox</h2>
-              <span class="muted-sm">Replies appear in the customer's app</span>
+              <span class="muted-sm">Replies appear live in the customer's app</span>
             </header>
+            <div class="toolbar">
+              <select id="supportCategoryFilter" aria-label="Filter support topic">
+                <option value="">All topics</option>
+                <option value="transfers">Transfers</option>
+                <option value="cards">Cards &amp; payments</option>
+                <option value="account">Account &amp; deposits</option>
+                <option value="bills">Bills &amp; loans</option>
+                <option value="fraud">Report fraud</option>
+                <option value="other">General</option>
+              </select>
+              <span class="muted-sm" id="supportSummary"></span>
+            </div>
             <div class="table-wrap" id="supportList"></div>
+          </section>
+        </section>
+
+        <section class="view" id="view-faqs">
+          <section class="card">
+            <header class="card__head">
+              <h2>Help centre FAQs</h2>
+              <span class="muted-sm">Shown in the customer Service Centre in all 6 languages</span>
+            </header>
+            <div class="toolbar">
+              <select id="faqCategoryFilter" aria-label="Filter FAQ topic">
+                <option value="">All topics</option>
+                <option value="transfers">Transfers</option>
+                <option value="cards">Cards &amp; payments</option>
+                <option value="account">Account &amp; deposits</option>
+                <option value="bills">Bills &amp; loans</option>
+                <option value="fraud">Report fraud</option>
+                <option value="other">General</option>
+              </select>
+              <button class="btn btn--primary" id="newFaqBtn" data-action="new-faq">
+                <svg class="icon"><use href="#a-plus"/></svg> New FAQ
+              </button>
+            </div>
+            <div class="table-wrap" id="faqList"></div>
+          </section>
+        </section>
+
+        <section class="view" id="view-security">
+          <div class="security-grid">
+            <section class="card">
+              <header class="card__head">
+                <h2>Recovery codes</h2>
+                <span class="pill" id="recoveryHealth">—</span>
+              </header>
+              <div class="security-body" id="securitySummary">
+                <p class="table-empty">Loading security status…</p>
+              </div>
+            </section>
+            <section class="card">
+              <header class="card__head">
+                <h2>Generate new recovery codes</h2>
+              </header>
+              <div class="security-body">
+                <p class="confirm-copy">Generating a new set immediately disables every old code. The 8 new single-use codes are shown once, then never again.</p>
+                <form class="form" id="recoveryForm" data-form="recovery" novalidate>
+                  <label class="field">
+                    <span>Current admin password</span>
+                    <input name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+                  </label>
+                  <p class="form-error" role="alert" hidden></p>
+                  <div class="form-actions">
+                    <button class="btn btn--primary" type="submit">Generate new codes</button>
+                  </div>
+                </form>
+              </div>
+            </section>
+          </div>
+          <section class="card security-notes">
+            <header class="card__head">
+              <h2>Admin account protection</h2>
+            </header>
+            <div class="security-body">
+              <ul class="security-list">
+                <li><strong>One administrator only.</strong> The database physically enforces a single admin account.</li>
+                <li><strong>One-time setup.</strong> The setup page retires as soon as the admin exists.</li>
+                <li><strong>Recovery codes.</strong> 8 hashed, single-use codes reset the admin password without email; each code stops working after one use.</li>
+                <li><strong>Session reset.</strong> Using a recovery code signs out every existing admin session.</li>
+              </ul>
+            </div>
           </section>
         </section>
 

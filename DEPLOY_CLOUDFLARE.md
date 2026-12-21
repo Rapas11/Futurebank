@@ -76,7 +76,8 @@ Choose one of these two methods.
 1. Open your `futurebank` database in the Cloudflare dashboard.
 2. Open the **Console** tab.
 3. Open `migrations/0001_init.sql` from the repository, copy the entire file, paste
-   it into the console and select **Execute**.
+   it into the console and select **Execute**. Then do the same for
+   `migrations/0002_security_support.sql`.
 4. Run this check in the same console:
 
 ```sql
@@ -84,11 +85,13 @@ SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name;
 ```
 
 You should see tables including `users`, `accounts`, `transactions`,
-`support_messages`, `support_replies`, `presence`, `typing`, `money_requests`,
-`deposits`, `wire_requests`, `loans` and `card_requests`.
+`support_messages`, `support_replies`, `support_faqs`, `admin_recovery_codes`,
+`presence`, `typing`, `money_requests`, `deposits`, `wire_requests`, `loans` and
+`card_requests`.
 
-The schema uses `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS`, so
-re-running it is safe.
+`0001_init.sql` uses `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS`,
+so re-running it is safe. Apply `0002_security_support.sql` once per database
+(its `ALTER TABLE` adds the support topic column).
 
 ### Option B — Wrangler CLI (optional)
 
@@ -100,8 +103,9 @@ npx wrangler d1 migrations apply futurebank --remote
 ```
 
 The command uses `migrations_dir` from `wrangler.jsonc`, applies
-`migrations/0001_init.sql`, records it in the `d1_migrations` table and saves a D1
-backup. Confirm the prompt if one appears.
+`migrations/0001_init.sql` and `migrations/0002_security_support.sql` in order,
+records them in the `d1_migrations` table and saves a D1 backup. Confirm the
+prompt if one appears.
 
 ## Step 5 — Connect GitHub for automatic deploys
 
@@ -159,12 +163,15 @@ binds D1 as `DB` and `public/` as `ASSETS`, and publishes the Worker.
    this page closes, sign in at `/admin/login`.
 
 4. Open `/signup` in another browser session and create a customer profile, or
-   create one from the back office. Sign in as the customer. The back office opens
-   accounts and funds them; customers cannot open their own accounts.
+   create one from the back office. New customers automatically get a $0
+   Everyday Checking account; the back office can open extra accounts and fund
+   them, and customers cannot open their own accounts. Sign in as the customer.
 
-5. Open **Profile & settings → Support** in the customer app and send a message.
-   Keep `/admin` open in another window under **Support** to see the live inbox,
-   online status, typing indicator and read receipts.
+5. Open **More → Service Centre** in the customer app to browse FAQs or start a
+   live chat. Keep `/admin` open in another window under **Support** to see the
+   live inbox, online status, typing indicator, topic badges, unread counts and
+   read receipts. **FAQs** and **Security** (recovery codes) are in the admin
+   sidebar.
 
 ## Updating the site
 

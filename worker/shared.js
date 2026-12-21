@@ -4,6 +4,8 @@ export const MAX_BODY = 4_000_000;
 export const SESSION_COOKIE = "fb_session";
 export const SESSION_DAYS = 7;
 export const SUPPORTED_LANGUAGES = ["en", "es", "fr", "de", "vi", "th"];
+export const SUPPORT_CATEGORIES = ["transfers", "cards", "account", "bills", "fraud", "other"];
+export const RECOVERY_CODE_COUNT = 8;
 export const DEFAULT_PBKDF2_ITERATIONS = 3000;
 export const PRESENCE_WINDOW_MS = 75_000;
 export const TYPING_WINDOW_MS = 6_000;
@@ -123,6 +125,20 @@ export function generateTempPassword() {
   const block = () =>
     Array.from({ length: 4 }, () => TEMP_ALPHABET[randomIndex(TEMP_ALPHABET.length)]).join("");
   return `FB-${block()}-${block()}`;
+}
+
+export function generateRecoveryCode() {
+  return generateTempPassword();
+}
+
+export function normalizeRecoveryCode(value) {
+  if (typeof value !== "string") return null;
+  const cleaned = value.replace(/\s+/g, "").toUpperCase();
+  if (!/^FB-[A-Z0-9]{4}-[A-Z0-9]{4}$/.test(cleaned)) return null;
+  for (const ch of cleaned.replace(/-/g, "").replace(/^FB/, "")) {
+    if (!TEMP_ALPHABET.includes(ch)) return null;
+  }
+  return cleaned;
 }
 
 export function newReference() {
@@ -659,6 +675,111 @@ export async function ensureAccountNumbers(db) {
   );
 }
 
+export async function createRecoveryCodes(db, userId) {
+  const now = isoNow();
+  await run(db, "DELETE FROM admin_recovery_codes WHERE user_id = ?", [userId]);
+  const codes = [];
+  const hashes = new Set();
+  for (let i = 0; i < RECOVERY_CODE_COUNT; i += 1) {
+    let code;
+    let hash;
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      code = generateRecoveryCode();
+      hash = await tokenDigest(code);
+      if (!hashes.has(hash)) break;
+    }
+    hashes.add(hash);
+    await run(
+      db,
+      "INSERT INTO admin_recovery_codes (user_id, code_hash, created_at) VALUES (?, ?, ?)",
+      [userId, hash, now],
+    );
+    codes.push(code);
+  }
+  return codes;
+}
+
+export async function recoveryStatus(db, userId) {
+  const row = await first(
+    db,
+    "SELECT COUNT(*) AS total, " +
+      "COALESCE(SUM(CASE WHEN used_at IS NULL THEN 1 ELSE 0 END), 0) AS remaining, " +
+      "MIN(created_at) AS generated_at, MAX(used_at) AS last_used_at " +
+      "FROM admin_recovery_codes WHERE user_id = ?",
+    [userId],
+  );
+  const total = Number((row && row.total) || 0);
+  const remaining = Number((row && row.remaining) || 0);
+  return {
+    total,
+    remaining,
+    used: total - remaining,
+    generatedAt: (row && row.generated_at) || null,
+    lastUsedAt: (row && row.last_used_at) || null,
+  };
+}
+
+export async function openEverydayChecking(db, userId) {
+  const last4 = await allocateLast4(db);
+  const accountNumber = await newAccountNumber(db);
+  const now = isoNow();
+  const id = await insertId(
+    db,
+    "INSERT INTO accounts (user_id, name, type, last4, account_number, balance_cents, " +
+      "credit_limit_cents, status, cardholder_name, card_brand, card_expiry, meta, " +
+      "created_at, updated_at) VALUES (?, 'Everyday Checking', 'checking', ?, ?, 0, 0, " +
+      "'active', '', '', '', '', ?, ?)",
+    [userId, last4, accountNumber, now, now],
+  );
+  return await first(db, "SELECT * FROM accounts WHERE id = ?", [id]);
+}
+
+export function cleanSupportCategory(value, defaultValue = "other") {
+  if (value === null || value === undefined || value === "") return defaultValue;
+  if (typeof value !== "string") throw new ApiError(400, "Choose a support topic.");
+  const category = value.trim().toLowerCase();
+  if (!SUPPORT_CATEGORIES.includes(category)) throw new ApiError(400, "Choose a support topic.");
+  return category;
+}
+
+export function cleanFaqTranslations(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new ApiError(400, "Add the question and answer in every language.");
+  }
+  const out = {};
+  for (const lang of SUPPORTED_LANGUAGES) {
+    const entry = value[lang];
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
+      throw new ApiError(400, `Add the question and answer for ${lang}.`);
+    }
+    out[lang] = {
+      q: cleanText(entry.q, `Question (${lang})`, 180, true),
+      a: cleanText(entry.a, `Answer (${lang})`, 2400, true),
+    };
+  }
+  return out;
+}
+
+export function faqJson(row) {
+  let translations = {};
+  try {
+    const parsed = JSON.parse(row.translations || "{}");
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) translations = parsed;
+  } catch {
+    translations = {};
+  }
+  return {
+    id: row.id,
+    category: row.category,
+    popular: Boolean(row.popular),
+    sortOrder: Number(row.sort_order),
+    enabled: Boolean(row.enabled),
+    translations,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
 export async function createCardAccount(db, userId, brand, cardholder, limitCents, name = "") {
   const last4 = await allocateLast4(db);
   const accountNumber = await newAccountNumber(db);
@@ -1044,6 +1165,7 @@ export function supportJson(row, replies = [], typingMap = null) {
     subject: row.subject,
     body: row.body,
     status: row.status,
+    category: "category" in row && row.category ? row.category : "other",
     reply: row.reply,
     messages,
     createdAt: row.created_at,

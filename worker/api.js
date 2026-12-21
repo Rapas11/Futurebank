@@ -1,6 +1,9 @@
 import { ApiError } from "./shared.js";
 import { requireMethod } from "./guards.js";
 import {
+  adminRecover,
+  adminRecoveryRegenerate,
+  adminSecurity,
   changePassword,
   login,
   logout,
@@ -52,6 +55,10 @@ import {
   customerWireCreate,
 } from "./customer-extra.js";
 import {
+  adminFaqCreate,
+  adminFaqDelete,
+  adminFaqList,
+  adminFaqUpdate,
   adminSupportList,
   adminSupportRead,
   adminSupportReply,
@@ -115,6 +122,7 @@ export async function handleApi(c) {
     requireMethod(method, "POST");
     return changePassword(c);
   }
+  if (path === "/api/auth/admin-recover") return requireMethod(method, "POST") || adminRecover(c);
 
   if (path === "/api/customer/overview") {
     requireMethod(method, "GET");
@@ -286,6 +294,25 @@ export async function handleApi(c) {
     return customerCardLock(c, id);
   }
 
+  if (path === "/api/admin/security") {
+    requireMethod(method, "GET");
+    return adminSecurity(c);
+  }
+  if (path === "/api/admin/security/recovery-codes") {
+    requireMethod(method, "POST");
+    return adminRecoveryRegenerate(c);
+  }
+  if (path === "/api/admin/faqs") {
+    if (method === "GET") return adminFaqList(c);
+    if (method === "POST") return adminFaqCreate(c);
+    throw new ApiError(405, "Method not allowed.");
+  }
+  id = idMatch(path, /^\/api\/admin\/faqs\/(\d+)$/);
+  if (id !== null) {
+    if (method === "PATCH") return adminFaqUpdate(c, id);
+    if (method === "DELETE") return adminFaqDelete(c, id);
+    throw new ApiError(405, "Method not allowed.");
+  }
   if (path === "/api/admin/support") {
     requireMethod(method, "GET");
     return adminSupportList(c);

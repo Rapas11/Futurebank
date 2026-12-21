@@ -30,6 +30,24 @@ ROOT = Path(__file__).resolve().parent
 NODE = shutil.which("node") or "node"
 LIB_PATH = os.environ.get("LD_LIBRARY_PATH", "/data/user/0/com.closecode/file/u/lib")
 
+BANNED_CUSTOMER_WORDS = (
+    "admin", "back office", "back-office", "approved", "approval", "review", "posted", "posting",
+)
+FAQ_LANGUAGES = ("en", "es", "fr", "de", "vi", "th")
+
+
+def faq_payload(q="How does a transfer work?", a="Transfers move money between accounts.",
+                category="transfers", popular=True, sort_order=0, enabled=True):
+    return {
+        "category": category,
+        "popular": popular,
+        "sortOrder": sort_order,
+        "enabled": enabled,
+        "translations": {
+            lang: {"q": f"{q} [{lang}]", "a": f"{a} [{lang}]"} for lang in FAQ_LANGUAGES
+        },
+    }
+
 
 class WorkerProcess:
     def __init__(self, db_path: Path):
@@ -152,6 +170,11 @@ class WorkerHarness(unittest.TestCase):
              "password": "Admin2468"},
         )
         self.assertEqual(status, 201, body)
+        self.setup_body = body
+        self.admin_id = body["user"]["id"]
+        self.recovery_codes = body.get("recoveryCodes") or []
+        self.assertEqual(len(self.recovery_codes), 8)
+        self.assertEqual(len(set(self.recovery_codes)), 8)
 
         status, body, _ = test_server.Client(self.base).request(
             "POST",
@@ -169,6 +192,18 @@ class WorkerHarness(unittest.TestCase):
         )
         self.assertEqual(status, 201, body)
         self.priya_id = body["user"]["id"]
+
+        # Registration auto-opens an Everyday Checking account; remove those
+        # and reset the sequence so the seeded accounts below get IDs 1-5.
+        conn = sqlite3.connect(self.db_path)
+        try:
+            conn.execute(
+                "DELETE FROM accounts WHERE user_id IN (?, ?)", (self.alex_id, self.priya_id)
+            )
+            conn.execute("DELETE FROM sqlite_sequence WHERE name = 'accounts'")
+            conn.commit()
+        finally:
+            conn.close()
 
         admin = self.admin()
 
@@ -291,6 +326,216 @@ class WorkerServerTests(WorkerHarness, test_server.ServerTests):
         status, body, _ = client.login("alex@futurebank.test", "Demo2468")
         self.assertEqual(status, 429, body)
         self.assertIn("Too many", body["error"])
+
+    def test_admin_creates_customer_and_account(self):
+        admin = self.admin()
+        status, body, _ = admin.request(
+            "POST", "/api/admin/customers",
+            {"name": "Jamie Rivera", "email": "jamie@example.test", "phone": "+1 555 010 9999"},
+        )
+        self.assertEqual(status, 201, body)
+        customer_id = body["customer"]["id"]
+        password = body["tempPassword"]
+        self.assertTrue(password.startswith("FB-"))
+        opened = body["account"]
+        self.assertEqual(opened["name"], "Everyday Checking")
+        self.assertEqual(opened["type"], "checking")
+        self.assertEqual(opened["balanceCents"], 0)
+
+        customer = test_server.Client(self.base)
+        status, login_body, _ = customer.login("jamie@example.test", password)
+        self.assertEqual(status, 200, login_body)
+        self.assertTrue(login_body["user"]["mustChangePassword"])
+        data = self.overview(customer)
+        self.assertEqual(len(data["accounts"]), 1)
+        auto = data["accounts"][0]
+        self.assertEqual(auto["id"], opened["id"])
+        self.assertEqual(auto["name"], "Everyday Checking")
+        self.assertEqual(auto["balanceCents"], 0)
+
+        status, body, _ = admin.request(
+            "POST", "/api/admin/accounts",
+            {"customerId": customer_id, "name": "Jamie Checking", "type": "checking",
+             "last4": "9012", "openingBalanceCents": 50_000},
+        )
+        self.assertEqual(status, 201, body)
+        account_id = body["account"]["id"]
+
+        # A temporary password must be changed before money moves.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/payments",
+            {"accountId": account_id, "amountCents": 100, "kind": "send", "counterparty": "Sam"},
+        )
+        self.assertEqual(status, 403, body)
+        self.assertIn("temporary password", body["error"].lower())
+
+        status, body, _ = customer.request(
+            "POST", "/api/auth/change-password",
+            {"currentPassword": password, "newPassword": "Jamie2468"},
+        )
+        self.assertEqual(status, 200, body)
+        self.assertFalse(self.overview(customer)["user"]["mustChangePassword"])
+
+        data = self.overview(customer)
+        self.assertEqual(len(data["accounts"]), 2)
+        jamie = next(a for a in data["accounts"] if a["id"] == account_id)
+        self.assertEqual(jamie["name"], "Jamie Checking")
+        self.assertEqual(jamie["balanceCents"], 50_000)
+        opening = [t for t in data["transactions"] if t["accountId"] == account_id]
+        self.assertEqual(len(opening), 1)
+        self.assertEqual(opening[0]["description"], "Initial deposit")
+
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/accounts/{account_id}/adjust",
+            {"amountCents": -5_000, "reason": "Fee reversal"},
+        )
+        self.assertEqual(status, 200, body)
+        data = self.overview(customer)
+        self.assertEqual(
+            next(a for a in data["accounts"] if a["id"] == account_id)["balanceCents"], 45_000
+        )
+
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/accounts/{account_id}/status", {"status": "frozen"}
+        )
+        self.assertEqual(status, 200, body)
+        data = self.overview(customer)
+        self.assertEqual(
+            next(a for a in data["accounts"] if a["id"] == account_id)["status"], "frozen"
+        )
+
+        status, body, _ = customer.request(
+            "POST", "/api/customer/payments",
+            {"accountId": account_id, "amountCents": 100, "kind": "send", "counterparty": "Sam"},
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("frozen", body["error"].lower())
+
+        # Freeze/unfreeze must show up in the customer's own app immediately.
+        admin.request("POST", f"/api/admin/accounts/{account_id}/status", {"status": "active"})
+        self.assertEqual(
+            next(a for a in self.overview(customer)["accounts"] if a["id"] == account_id)["status"],
+            "active",
+        )
+
+    def test_registration_creates_a_real_customer(self):
+        status, body, _ = test_server.Client(self.base).request(
+            "POST", "/api/auth/register",
+            {"name": "Robin Lee", "email": "robin@futurebank.test", "password": "Robin2468"},
+        )
+        self.assertEqual(status, 201, body)
+        self.assertFalse(body["user"]["mustChangePassword"])
+        robin_id = body["user"]["id"]
+        opened = body.get("account") or {}
+        self.assertEqual(opened.get("name"), "Everyday Checking")
+        self.assertEqual(opened.get("type"), "checking")
+        self.assertEqual(opened.get("balanceCents"), 0)
+
+        client = test_server.Client(self.base)
+        status, body, _ = client.login("robin@futurebank.test", "Robin2468")
+        self.assertEqual(status, 200, body)
+        data = self.overview(client)
+        self.assertEqual(len(data["accounts"]), 1)
+        self.assertEqual(data["accounts"][0]["name"], "Everyday Checking")
+        self.assertEqual(data["accounts"][0]["type"], "checking")
+        self.assertEqual(data["accounts"][0]["balanceCents"], 0)
+        self.assertEqual(data["wires"], [])
+        self.assertIsNone(data["cardRequest"])
+
+        # Customers cannot open their own accounts; only the back office can.
+        status, body, _ = client.request(
+            "POST", "/api/customer/accounts", {"type": "checking", "name": "Robin Checking"}
+        )
+        self.assertEqual(status, 404, body)
+        self.assertEqual(len(self.overview(client)["accounts"]), 1)
+
+        admin = self.admin()
+        status, body, _ = admin.request(
+            "POST", "/api/admin/accounts",
+            {"customerId": robin_id, "name": "Robin Checking", "type": "checking",
+             "last4": "6104", "openingBalanceCents": 42_500},
+        )
+        self.assertEqual(status, 201, body)
+
+        data = self.overview(client)
+        self.assertEqual(len(data["accounts"]), 2)
+        robin = next(a for a in data["accounts"] if a["name"] == "Robin Checking")
+        self.assertEqual(robin["balanceCents"], 42_500)
+        auto = next(a for a in data["accounts"] if a["name"] == "Everyday Checking")
+        self.assertEqual(auto["balanceCents"], 0)
+
+        status, body, _ = client.request(
+            "POST", "/api/auth/register",
+            {"name": "Copy", "email": "robin@futurebank.test", "password": "Robin2468"},
+        )
+        self.assertEqual(status, 409, body)
+
+    def test_card_request_can_be_declined_or_withdrawn(self):
+        status, body, _ = test_server.Client(self.base).request(
+            "POST", "/api/auth/register",
+            {"name": "Nina Okafor", "email": "nina@futurebank.test", "password": "Nina2468"},
+        )
+        self.assertEqual(status, 201, body)
+        nina_id = body["user"]["id"]
+        admin = self.admin()
+        status, body, _ = admin.request(
+            "POST", "/api/admin/accounts",
+            {"customerId": nina_id, "name": "Nina Checking", "type": "checking",
+             "last4": "4400", "openingBalanceCents": 90_000},
+        )
+        self.assertEqual(status, 201, body)
+        nina = test_server.Client(self.base)
+        status, body, _ = nina.login("nina@futurebank.test", "Nina2468")
+        self.assertEqual(status, 200, body)
+
+        status, body, _ = nina.request(
+            "POST", "/api/customer/card-requests", {"cardBrand": "visa"}
+        )
+        self.assertEqual(status, 201, body)
+        self.assertEqual(body["cardRequest"]["cardholderName"], "Nina Okafor")
+        declined_id = body["cardRequest"]["id"]
+
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/card-requests/{declined_id}", {"action": "decline"}
+        )
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["cardRequest"]["status"], "declined")
+        self.assertEqual(self.overview(nina)["cardRequest"]["status"], "declined")
+        self.assertFalse(any(a["type"] == "card" for a in self.overview(nina)["accounts"]))
+
+        status, body, _ = nina.request(
+            "POST", "/api/customer/card-requests", {"cardBrand": "discover"}
+        )
+        self.assertEqual(status, 201, body)
+        withdrawn_id = body["cardRequest"]["id"]
+        status, body, _ = nina.request(
+            "POST", f"/api/customer/card-requests/{withdrawn_id}/cancel"
+        )
+        self.assertEqual(status, 200, body)
+        self.assertEqual(self.overview(nina)["cardRequest"]["status"], "cancelled")
+
+        # A card request needs an active account. Registration opens Everyday
+        # Checking, so freeze it first to exercise the guard.
+        status, body, _ = test_server.Client(self.base).request(
+            "POST", "/api/auth/register",
+            {"name": "Unfunded Person", "email": "unfunded@futurebank.test",
+             "password": "Unfunded2468"},
+        )
+        self.assertEqual(status, 201, body)
+        unfunded = test_server.Client(self.base)
+        status, body, _ = unfunded.login("unfunded@futurebank.test", "Unfunded2468")
+        self.assertEqual(status, 200, body)
+        auto = self.overview(unfunded)["accounts"][0]
+        self.assertEqual(auto["name"], "Everyday Checking")
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/accounts/{auto['id']}/status", {"status": "frozen"}
+        )
+        self.assertEqual(status, 200, body)
+        status, body, _ = unfunded.request(
+            "POST", "/api/customer/card-requests", {"cardBrand": "visa"}
+        )
+        self.assertEqual(status, 400, body)
+        self.assertIn("account is open", body["error"].lower())
 
 
 class WorkerFeatureTests(WorkerHarness):
@@ -621,6 +866,458 @@ class WorkerFeatureTests(WorkerHarness):
         self.assertEqual(status, 200, body)
         self.assertFalse(body["online"])
 
+    def test_support_ticket_categories_are_validated_and_stored(self):
+        customer = self.customer()
+        admin = self.admin()
+
+        status, body, _ = customer.request(
+            "POST", "/api/customer/support",
+            {"subject": "Card declined", "body": "My card was declined at the pharmacy.",
+             "category": "cards"},
+        )
+        self.assertEqual(status, 201, body)
+        ticket = body["ticket"]
+        self.assertEqual(ticket["category"], "cards")
+        self.assertEqual(ticket["messages"][0]["author"], "customer")
+        ticket_id = ticket["id"]
+
+        # Missing category defaults to other.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/support",
+            {"subject": "General question", "body": "How do I update my address?"},
+        )
+        self.assertEqual(status, 201, body)
+        self.assertEqual(body["ticket"]["category"], "other")
+
+        # Case and surrounding whitespace are normalised.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/support",
+            {"subject": "Transfer question", "body": "Where is my transfer?",
+             "category": "  Transfers "},
+        )
+        self.assertEqual(status, 201, body)
+        self.assertEqual(body["ticket"]["category"], "transfers")
+
+        for bad_category in ("crypto", 3, ["cards"]):
+            status, body, _ = customer.request(
+                "POST", "/api/customer/support",
+                {"subject": "Bad topic", "body": "Nope.", "category": bad_category},
+            )
+            self.assertEqual(status, 400, body)
+            self.assertEqual(body["error"], "Choose a support topic.")
+
+        status, body, _ = customer.request("GET", "/api/customer/support")
+        self.assertEqual(status, 200, body)
+        listed = {t["id"]: t for t in body["tickets"]}
+        self.assertEqual(listed[ticket_id]["category"], "cards")
+        self.assertEqual(sum(1 for t in body["tickets"] if t["category"] == "other"), 1)
+        self.assertEqual(sum(1 for t in body["tickets"] if t["category"] == "transfers"), 1)
+
+        status, body, _ = admin.request("GET", "/api/admin/support")
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["unread"], 3)
+        inbox = {t["id"]: t for t in body["tickets"]}
+        self.assertEqual(inbox[ticket_id]["category"], "cards")
+        self.assertEqual(inbox[ticket_id]["unread"], 1)
+
+        # Neutral notification copy for support activity.
+        data = self.overview(customer)
+        copy = " ".join(f"{n['title']} {n['body']}" for n in data["notifications"]).lower()
+        for banned in BANNED_CUSTOMER_WORDS:
+            self.assertNotIn(banned, copy)
+
+    def test_support_faqs_list_crud_validation_and_visibility(self):
+        admin = self.admin()
+        customer = self.customer()
+        anon = test_server.Client(self.base)
+
+        status, body, _ = customer.request("GET", "/api/customer/support")
+        self.assertEqual(status, 200, body)
+        faqs = body["faqs"]
+        self.assertEqual(len(faqs), 16)
+        self.assertEqual(sum(1 for f in faqs if f["popular"]), 4)
+        self.assertTrue(all(f["enabled"] for f in faqs))
+        self.assertEqual(faqs[0]["category"], "transfers")
+        self.assertEqual(faqs[0]["sortOrder"], 1)
+        keys = [(-int(f["popular"]), f["sortOrder"], f["id"]) for f in faqs]
+        self.assertEqual(keys, sorted(keys))
+        for faq in faqs:
+            self.assertIn(
+                faq["category"], ("transfers", "cards", "account", "bills", "fraud", "other")
+            )
+            self.assertEqual(set(faq["translations"].keys()), set(FAQ_LANGUAGES))
+            for entry in faq["translations"].values():
+                self.assertTrue(entry["q"].strip())
+                self.assertTrue(entry["a"].strip())
+            text = " ".join(
+                f"{e['q']} {e['a']}" for e in faq["translations"].values()
+            ).lower()
+            for banned in BANNED_CUSTOMER_WORDS:
+                self.assertNotIn(banned, text)
+
+        status, body, _ = anon.request("GET", "/api/admin/faqs")
+        self.assertEqual(status, 401, body)
+        status, body, _ = customer.request("GET", "/api/admin/faqs")
+        self.assertEqual(status, 403, body)
+        status, body, _ = admin.request("GET", "/api/admin/faqs")
+        self.assertEqual(status, 200, body)
+        self.assertEqual(len(body["faqs"]), 16)
+
+        payload = faq_payload(category="cards", popular=True, sort_order=0)
+        status, body, _ = admin.request("POST", "/api/admin/faqs", payload)
+        self.assertEqual(status, 201, body)
+        created = body["faq"]
+        faq_id = created["id"]
+        self.assertEqual(created["category"], "cards")
+        self.assertTrue(created["popular"])
+        self.assertTrue(created["enabled"])
+        self.assertEqual(created["sortOrder"], 0)
+        self.assertEqual(created["translations"], payload["translations"])
+        self.assertTrue(created["createdAt"])
+        self.assertTrue(created["updatedAt"])
+
+        status, body, _ = customer.request("GET", "/api/customer/support")
+        faqs = body["faqs"]
+        self.assertEqual(len(faqs), 17)
+        self.assertEqual(faqs[0]["id"], faq_id)
+        self.assertEqual(faqs[0]["translations"]["th"], payload["translations"]["th"])
+        self.assertEqual(faqs[1]["category"], "transfers")
+
+        bad = faq_payload()
+        bad["translations"].pop("th")
+        status, body, _ = admin.request("POST", "/api/admin/faqs", bad)
+        self.assertEqual(status, 400, body)
+        self.assertEqual(body["error"], "Add the question and answer for th.")
+        bad = faq_payload()
+        del bad["translations"]
+        status, body, _ = admin.request("POST", "/api/admin/faqs", bad)
+        self.assertEqual(status, 400, body)
+        self.assertEqual(body["error"], "Add the question and answer in every language.")
+        bad = faq_payload()
+        bad["translations"]["en"]["q"] = "   "
+        status, body, _ = admin.request("POST", "/api/admin/faqs", bad)
+        self.assertEqual(status, 400, body)
+        self.assertIn("Question (en)", body["error"])
+        bad = faq_payload()
+        bad["translations"]["fr"]["a"] = ""
+        status, body, _ = admin.request("POST", "/api/admin/faqs", bad)
+        self.assertEqual(status, 400, body)
+        self.assertIn("Answer (fr)", body["error"])
+        bad = faq_payload(category="crypto")
+        status, body, _ = admin.request("POST", "/api/admin/faqs", bad)
+        self.assertEqual(status, 400, body)
+        self.assertEqual(body["error"], "Choose a support topic.")
+        bad = faq_payload(sort_order=-1)
+        status, body, _ = admin.request("POST", "/api/admin/faqs", bad)
+        self.assertEqual(status, 400, body)
+        self.assertEqual(body["error"], "Sort order is too low.")
+        bad = faq_payload()
+        bad["popular"] = "yes"
+        status, body, _ = admin.request("POST", "/api/admin/faqs", bad)
+        self.assertEqual(status, 400, body)
+        self.assertEqual(body["error"], "Popular must be true or false.")
+        bad = faq_payload()
+        bad["enabled"] = 1
+        status, body, _ = admin.request("POST", "/api/admin/faqs", bad)
+        self.assertEqual(status, 400, body)
+        self.assertEqual(body["error"], "Enabled must be true or false.")
+
+        status, body, _ = customer.request("POST", "/api/admin/faqs", faq_payload())
+        self.assertEqual(status, 403, body)
+        status, body, _ = customer.request(
+            "PATCH", f"/api/admin/faqs/{faq_id}", {"popular": False}
+        )
+        self.assertEqual(status, 403, body)
+        status, body, _ = customer.request("DELETE", f"/api/admin/faqs/{faq_id}")
+        self.assertEqual(status, 403, body)
+
+        status, body, _ = admin.request("PATCH", f"/api/admin/faqs/{faq_id}", {
+            "category": "account", "popular": False, "sortOrder": 999, "enabled": False,
+            "translations": {
+                "en": {"q": "Updated English question?", "a": "Updated English answer."}
+            },
+        })
+        self.assertEqual(status, 200, body)
+        updated = body["faq"]
+        self.assertEqual(updated["category"], "account")
+        self.assertFalse(updated["popular"])
+        self.assertEqual(updated["sortOrder"], 999)
+        self.assertFalse(updated["enabled"])
+        self.assertEqual(
+            updated["translations"]["en"],
+            {"q": "Updated English question?", "a": "Updated English answer."},
+        )
+        self.assertEqual(updated["translations"]["es"], payload["translations"]["es"])
+        self.assertEqual(set(updated["translations"]), set(FAQ_LANGUAGES))
+
+        status, body, _ = customer.request("GET", "/api/customer/support")
+        self.assertNotIn(faq_id, [f["id"] for f in body["faqs"]])
+        self.assertEqual(len(body["faqs"]), 16)
+        status, body, _ = admin.request("GET", "/api/admin/faqs")
+        hidden = next(f for f in body["faqs"] if f["id"] == faq_id)
+        self.assertFalse(hidden["enabled"])
+
+        status, body, _ = admin.request("PATCH", f"/api/admin/faqs/{faq_id}", {
+            "translations": {"en": {"q": "", "a": "No question"}}
+        })
+        self.assertEqual(status, 400, body)
+        self.assertIn("Question (en)", body["error"])
+        status, body, _ = admin.request("GET", "/api/admin/faqs")
+        unchanged = next(f for f in body["faqs"] if f["id"] == faq_id)
+        self.assertEqual(unchanged["translations"]["en"]["q"], "Updated English question?")
+
+        status, body, _ = admin.request("PATCH", f"/api/admin/faqs/{faq_id}", {
+            "enabled": True, "popular": True, "sortOrder": 0
+        })
+        self.assertEqual(status, 200, body)
+        status, body, _ = customer.request("GET", "/api/customer/support")
+        self.assertEqual(body["faqs"][0]["id"], faq_id)
+
+        status, body, _ = admin.request("DELETE", f"/api/admin/faqs/{faq_id}")
+        self.assertEqual(status, 200, body)
+        status, body, _ = customer.request("GET", "/api/customer/support")
+        self.assertEqual(len(body["faqs"]), 16)
+        self.assertNotIn(faq_id, [f["id"] for f in body["faqs"]])
+        status, body, _ = admin.request("GET", "/api/admin/faqs")
+        self.assertEqual(len(body["faqs"]), 16)
+        status, body, _ = admin.request("DELETE", f"/api/admin/faqs/{faq_id}")
+        self.assertEqual(status, 404, body)
+        status, body, _ = admin.request("PATCH", f"/api/admin/faqs/{faq_id}", {"enabled": True})
+        self.assertEqual(status, 404, body)
+
+    def test_admin_security_status_regeneration_and_guards(self):
+        admin = self.admin()
+        customer = self.customer()
+        anon = test_server.Client(self.base)
+
+        status, body, _ = anon.request("GET", "/api/admin/security")
+        self.assertEqual(status, 401, body)
+        status, body, _ = anon.request(
+            "POST", "/api/admin/security/recovery-codes", {"password": "Admin2468"}
+        )
+        self.assertEqual(status, 401, body)
+        status, body, _ = customer.request("GET", "/api/admin/security")
+        self.assertEqual(status, 403, body)
+        status, body, _ = customer.request(
+            "POST", "/api/admin/security/recovery-codes", {"password": "Admin2468"}
+        )
+        self.assertEqual(status, 403, body)
+
+        status, body, _ = admin.request("GET", "/api/admin/security")
+        self.assertEqual(status, 200, body)
+        recovery = body["recovery"]
+        self.assertEqual(recovery["total"], 8)
+        self.assertEqual(recovery["remaining"], 8)
+        self.assertEqual(recovery["used"], 0)
+        self.assertTrue(recovery["generatedAt"])
+        self.assertIsNone(recovery["lastUsedAt"])
+        self.assertNotIn("recoveryCodes", body)
+        original = list(self.recovery_codes)
+
+        def hashes():
+            conn = sqlite3.connect(self.db_path)
+            try:
+                return [row[0] for row in conn.execute(
+                    "SELECT code_hash FROM admin_recovery_codes ORDER BY id"
+                )]
+            finally:
+                conn.close()
+
+        before_hashes = hashes()
+        self.assertEqual(len(before_hashes), 8)
+        self.assertEqual(len(set(before_hashes)), 8)
+        for code in original:
+            self.assertNotIn(code, before_hashes)
+        for digest in before_hashes:
+            self.assertRegex(digest, r"^[0-9a-f]{64}$")
+
+        # Wrong or missing password leaves the codes untouched.
+        status, body, _ = admin.request(
+            "POST", "/api/admin/security/recovery-codes", {"password": "Wrong2468"}
+        )
+        self.assertEqual(status, 400, body)
+        self.assertIn("password", body["error"].lower())
+        status, body, _ = admin.request("POST", "/api/admin/security/recovery-codes", {})
+        self.assertEqual(status, 400, body)
+        self.assertEqual(hashes(), before_hashes)
+
+        status, body, _ = admin.request(
+            "POST", "/api/admin/security/recovery-codes", {"password": "Admin2468"}
+        )
+        self.assertEqual(status, 200, body)
+        new_codes = body["recoveryCodes"]
+        self.assertEqual(len(new_codes), 8)
+        self.assertEqual(len(set(new_codes)), 8)
+        self.assertTrue(set(new_codes).isdisjoint(set(original)))
+        self.assertEqual(body["recovery"]["total"], 8)
+        self.assertEqual(body["recovery"]["remaining"], 8)
+        self.assertEqual(body["recovery"]["used"], 0)
+        self.assertTrue(body["recovery"]["generatedAt"])
+
+        after_hashes = hashes()
+        self.assertEqual(len(after_hashes), 8)
+        self.assertEqual(len(set(after_hashes)), 8)
+        self.assertTrue(set(after_hashes).isdisjoint(set(before_hashes)))
+        for code in original + new_codes:
+            self.assertNotIn(code, after_hashes)
+
+        # Every previous code is disabled immediately.
+        status, body, _ = anon.request("POST", "/api/auth/admin-recover", {
+            "email": "admin@futurebank.test", "code": original[0], "newPassword": "Recovered2468"
+        })
+        self.assertEqual(status, 400, body)
+        self.assertEqual(body["error"], "That email or recovery code is not valid.")
+        status, body, _ = admin.request("GET", "/api/admin/security")
+        self.assertEqual(body["recovery"]["remaining"], 8)
+        self.assertEqual(body["recovery"]["used"], 0)
+
+    def test_admin_recovery_code_reset_flow(self):
+        admin_session = self.admin()
+        anon = test_server.Client(self.base)
+        code = self.recovery_codes[0]
+
+        # Wrong code and wrong email return the same generic error and do not
+        # consume a code.
+        status, body, _ = anon.request("POST", "/api/auth/admin-recover", {
+            "email": "admin@futurebank.test", "code": "FB-AAAA-AAAA",
+            "newPassword": "Recovered2468",
+        })
+        self.assertEqual(status, 400, body)
+        self.assertEqual(body["error"], "That email or recovery code is not valid.")
+        status, body, _ = anon.request("POST", "/api/auth/admin-recover", {
+            "email": "alex@futurebank.test", "code": code, "newPassword": "Recovered2468",
+        })
+        self.assertEqual(status, 400, body)
+        self.assertEqual(body["error"], "That email or recovery code is not valid.")
+        status, body, _ = anon.request("POST", "/api/auth/admin-recover", {
+            "email": "admin@futurebank.test", "code": code, "newPassword": "weak",
+        })
+        self.assertEqual(status, 400, body)
+        self.assertEqual(body["error"], "Use at least 8 characters.")
+        status, body, _ = anon.request(
+            "POST", "/api/auth/admin-recover",
+            {"email": "admin@futurebank.test", "code": code},
+        )
+        self.assertEqual(status, 400, body)
+        self.assertEqual(body["error"], "Enter a new password.")
+        status, body, _ = admin_session.request("GET", "/api/admin/security")
+        self.assertEqual(body["recovery"]["remaining"], 8)
+
+        # Lowercase + whitespace is normalised and the code works once.
+        messy = "  " + code.lower().replace("-", " - ") + "  "
+        status, body, _ = anon.request("POST", "/api/auth/admin-recover", {
+            "email": "admin@futurebank.test", "code": messy, "newPassword": "Recovered2468",
+        })
+        self.assertEqual(status, 200, body)
+        self.assertTrue(body["ok"])
+        self.assertEqual(body["redirect"], "/admin/login")
+
+        # Existing sessions are revoked and the old password is gone.
+        status, body, _ = admin_session.request("GET", "/api/admin/security")
+        self.assertEqual(status, 401, body)
+        old = test_server.Client(self.base)
+        status, body, _ = old.login("admin@futurebank.test", "Admin2468")
+        self.assertEqual(status, 401, body)
+        fresh = test_server.Client(self.base)
+        status, body, _ = fresh.login("admin@futurebank.test", "Recovered2468")
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["user"]["role"], "admin")
+
+        status, body, _ = fresh.request("GET", "/api/admin/security")
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["recovery"]["remaining"], 7)
+        self.assertEqual(body["recovery"]["used"], 1)
+        self.assertTrue(body["recovery"]["lastUsedAt"])
+
+        # The used code cannot be replayed.
+        replay = test_server.Client(self.base)
+        status, body, _ = replay.request("POST", "/api/auth/admin-recover", {
+            "email": "admin@futurebank.test", "code": code, "newPassword": "Another2468",
+        })
+        self.assertEqual(status, 400, body)
+        self.assertEqual(body["error"], "That email or recovery code is not valid.")
+        status, body, _ = fresh.request("GET", "/api/admin/security")
+        self.assertEqual(body["recovery"]["remaining"], 7)
+
+        # Another unused code still works and drops the remaining count again.
+        second = test_server.Client(self.base)
+        status, body, _ = second.request("POST", "/api/auth/admin-recover", {
+            "email": "admin@futurebank.test", "code": self.recovery_codes[1],
+            "newPassword": "Second2469",
+        })
+        self.assertEqual(status, 200, body)
+        status, body, _ = fresh.request("GET", "/api/admin/security")
+        self.assertEqual(status, 401, body)
+        third = test_server.Client(self.base)
+        status, body, _ = third.login("admin@futurebank.test", "Second2469")
+        self.assertEqual(status, 200, body)
+        status, body, _ = third.request("GET", "/api/admin/security")
+        self.assertEqual(body["recovery"]["remaining"], 6)
+        self.assertEqual(body["recovery"]["used"], 2)
+
+    def test_customer_copy_light_theme_and_support_markup(self):
+        anon = urllib.request.build_opener(_NoRedirect())
+
+        status, body, headers = raw_request(self.base, "GET", "/login", opener=anon)
+        self.assertEqual(status, 200)
+        self.assertIn('name="theme-color" content="#f3f7fc"', body)
+        self.assertIn('id="recoverForm"', body)
+        self.assertIn('id="authNotice"', body)
+        self.assertIn('name="code"', body)
+        self.assertIn("FB-XXXX-XXXX", body)
+        self.assertNotIn("Opening balance", body)
+        self.assertNotIn("Admin email", body)
+
+        status, body, headers = raw_request(self.base, "GET", "/signup", opener=anon)
+        self.assertEqual(status, 200)
+        self.assertIn("Everyday Checking", body)
+        self.assertIn("$0.00", body)
+        self.assertNotIn("Opening balance", body)
+        self.assertIn('name="theme-color" content="#f3f7fc"', body)
+
+        status, body, headers = raw_request(self.base, "GET", "/admin/login", opener=anon)
+        self.assertEqual(status, 200)
+        self.assertIn('id="recoverForm"', body)
+
+        customer = self.customer()
+        status, body, headers = customer.request("GET", "/")
+        self.assertEqual(status, 200)
+        for marker in (
+            'id="supportOverlay"', 'id="supportCenterScreen"', 'id="supportChatScreen"',
+            'id="supportCatSheet"', 'id="supportFaqList"', 'id="supportFaqTabs"',
+            'id="supportChatForm"', 'id="supportChatInput"', 'id="chatFab"',
+            'id="screen-more"', 'id="hideBalancesToggle"', 'id="activityAlertsToggle"',
+            'id="signOutBtn"',
+        ):
+            self.assertIn(marker, body)
+        self.assertIn('name="theme-color" content="#f3f7fc"', body)
+        self.assertNotIn("Opening balance", body)
+        self.assertNotIn("prefers-color-scheme", body.lower())
+
+        admin = self.admin()
+        status, body, headers = admin.request("GET", "/admin")
+        self.assertEqual(status, 200)
+        for marker in (
+            'id="view-faqs"', 'id="view-security"', 'id="supportCategoryFilter"',
+            'id="faqList"', 'id="recoveryForm"', 'id="newFaqBtn"',
+        ):
+            self.assertIn(marker, body)
+        self.assertIn('name="theme-color" content="#f3f6fb"', body)
+
+        for path in ("/styles.css", "/auth.css", "/admin.css"):
+            status, text, _ = raw_request(self.base, "GET", path, opener=anon)
+            self.assertEqual(status, 200)
+            lower = text.lower()
+            self.assertNotIn("prefers-color-scheme", lower)
+            self.assertNotIn("color-scheme: dark", lower)
+            self.assertNotIn("data-theme", lower)
+
+        # The temporary support preview is retired once the real support UI
+        # ships; its page, markup and script must no longer be reachable.
+        for path in ("/support-preview", "/support-preview.html", "/support-preview.js"):
+            status, _, _ = raw_request(self.base, "GET", path, opener=anon)
+            self.assertEqual(status, 404, path)
+
     def test_concurrent_approval_of_same_request_applies_once(self):
         customer = self.customer()
         admin1 = self.admin()
@@ -824,15 +1521,185 @@ class WorkerFeatureTests(WorkerHarness):
                     "SELECT name FROM sqlite_master WHERE type = 'table'"
                 )
             }
-            for table in ("presence", "typing", "login_failures", "support_messages", "support_replies"):
+            for table in (
+                "presence", "typing", "login_failures", "support_messages", "support_replies",
+                "admin_recovery_codes", "support_faqs",
+            ):
                 self.assertIn(table, tables)
+            support_columns = {
+                row[1] for row in conn.execute("PRAGMA table_info(support_messages)")
+            }
+            self.assertIn("category", support_columns)
+            indexes = {
+                row[1] for row in conn.execute("PRAGMA index_list(users)")
+            }
+            self.assertIn("idx_users_single_admin", indexes)
+            index_sql = conn.execute(
+                "SELECT sql FROM sqlite_master WHERE type = 'index' "
+                "AND name = 'idx_users_single_admin'"
+            ).fetchone()[0]
+            self.assertIn("UNIQUE", index_sql.upper())
+            self.assertIn("WHERE role = 'admin'", index_sql)
             for table in ("wire_requests", "card_requests", "loans", "deposits", "money_requests"):
                 columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
                 self.assertIn("decision_token", columns)
+            seeded_faqs = conn.execute("SELECT COUNT(*) FROM support_faqs").fetchone()[0]
+            self.assertEqual(seeded_faqs, 16)
             mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
             self.assertEqual(str(mode).lower(), "delete")
         finally:
             conn.close()
+
+
+class FreshWorkerTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.db_path = Path(self.tmp.name) / "fresh-worker.db"
+        self.worker = WorkerProcess(self.db_path)
+        self.worker.start()
+        self.base = f"http://127.0.0.1:{self.worker.port}"
+        self.anon = urllib.request.build_opener(_NoRedirect())
+
+    def tearDown(self):
+        self.worker.stop()
+        self.tmp.cleanup()
+
+    def _query(self, sql, params=()):
+        conn = sqlite3.connect(self.db_path)
+        try:
+            return conn.execute(sql, params).fetchall()
+        finally:
+            conn.close()
+
+    def test_setup_claims_once_returns_eight_hashed_codes_and_retires(self):
+        # Before the first admin exists, the setup page is live and admin
+        # login redirects to it.
+        status, body, headers = raw_request(self.base, "GET", "/admin/setup", opener=self.anon)
+        self.assertEqual(status, 200)
+        self.assertIn('id="setupForm"', body)
+        self.assertIn('id="recoveryBlock"', body)
+        self.assertIn("8 single-use recovery codes", body)
+        self.assertIn('name="theme-color" content="#f3f7fc"', body)
+        self.assertNotIn("Opening balance", body)
+
+        status, body, headers = raw_request(self.base, "GET", "/admin/login", opener=self.anon)
+        self.assertEqual(status, 303)
+        self.assertEqual(headers.get("Location"), "/admin/setup")
+
+        # Setup creates the only admin and returns 8 single-use codes once.
+        client = test_server.Client(self.base)
+        status, body, _ = client.request(
+            "POST", "/api/auth/setup-admin",
+            {"name": "Morgan Hale", "email": "admin@futurebank.test",
+             "phone": "+1 (555) 010-2200", "password": "Admin2468"},
+        )
+        self.assertEqual(status, 201, body)
+        self.assertEqual(body["user"]["role"], "admin")
+        self.assertEqual(body["redirect"], "/admin")
+        codes = body.get("recoveryCodes") or []
+        self.assertEqual(len(codes), 8)
+        self.assertEqual(len(set(codes)), 8)
+        alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+        for code in codes:
+            self.assertRegex(code, rf"^FB-[{alphabet}]{{4}}-[{alphabet}]{{4}}$")
+
+        admins = self._query("SELECT id, role FROM users WHERE role = 'admin'")
+        self.assertEqual(len(admins), 1)
+        admin_id = admins[0][0]
+        rows = self._query(
+            "SELECT code_hash, used_at, user_id FROM admin_recovery_codes ORDER BY id"
+        )
+        self.assertEqual(len(rows), 8)
+        self.assertTrue(all(row[2] == admin_id for row in rows))
+        self.assertTrue(all(row[1] is None for row in rows))
+        hashes = {row[0] for row in rows}
+        self.assertEqual(len(hashes), 8)
+        self.assertTrue(hashes.isdisjoint(set(codes)))
+        for digest in hashes:
+            self.assertRegex(digest, r"^[0-9a-f]{64}$")
+
+        # The database itself refuses a second administrator.
+        conn = sqlite3.connect(self.db_path)
+        try:
+            with self.assertRaises(sqlite3.IntegrityError):
+                conn.execute(
+                    "INSERT INTO users (name, email, phone, role, status, password_hash, "
+                    "must_change_password, created_at) VALUES (?, ?, '', 'admin', 'active', ?, 0, ?)",
+                    ("Second Admin", "second@futurebank.test", "x", "2026-01-01T00:00:00Z"),
+                )
+            conn.rollback()
+        finally:
+            conn.close()
+
+        # Setup is retired after the claim.
+        status, body, _ = test_server.Client(self.base).request(
+            "POST", "/api/auth/setup-admin",
+            {"name": "Second Admin", "email": "second@futurebank.test",
+             "password": "Second2468"},
+        )
+        self.assertEqual(status, 409, body)
+        self.assertIn("already exists", body["error"].lower())
+        status, body, headers = raw_request(self.base, "GET", "/admin/setup", opener=self.anon)
+        self.assertEqual(status, 303)
+        self.assertEqual(headers.get("Location"), "/admin/login")
+        status, body, headers = raw_request(self.base, "GET", "/admin/login", opener=self.anon)
+        self.assertEqual(status, 200)
+        self.assertIn('id="recoverForm"', body)
+        status, body, _ = raw_request(self.base, "GET", "/admin-setup.html", opener=self.anon)
+        self.assertEqual(status, 404)
+
+        # The setup session is signed in; codes are never returned again by
+        # read endpoints, only when newly generated.
+        status, body, _ = client.request("GET", "/api/admin/security")
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["recovery"]["total"], 8)
+        self.assertEqual(body["recovery"]["remaining"], 8)
+        self.assertNotIn("recoveryCodes", body)
+        status, body, _ = client.request(
+            "POST", "/api/admin/security/recovery-codes", {"password": "Admin2468"}
+        )
+        self.assertEqual(status, 200, body)
+        self.assertEqual(len(body["recoveryCodes"]), 8)
+        self.assertEqual(len(self._query("SELECT id FROM admin_recovery_codes")), 8)
+
+    def test_concurrent_setup_creates_only_one_admin(self):
+        barrier = threading.Barrier(2)
+        results = [None, None]
+
+        def claim(index, email, password):
+            client = test_server.Client(self.base)
+            barrier.wait()
+            results[index] = client.request(
+                "POST", "/api/auth/setup-admin",
+                {"name": f"Admin {index}", "email": email, "password": password},
+            )
+
+        t1 = threading.Thread(
+            target=claim, args=(0, "first@futurebank.test", "First2468")
+        )
+        t2 = threading.Thread(
+            target=claim, args=(1, "second@futurebank.test", "Second2468")
+        )
+        t1.start()
+        t2.start()
+        t1.join(timeout=20)
+        t2.join(timeout=20)
+        self.assertFalse(t1.is_alive())
+        self.assertFalse(t2.is_alive())
+
+        statuses = sorted(result[0] for result in results)
+        self.assertEqual(statuses, [201, 409], results)
+        winner = next(result for result in results if result[0] == 201)
+        loser = next(result for result in results if result[0] == 409)
+        self.assertEqual(len(winner[1].get("recoveryCodes") or []), 8)
+        self.assertIn("already exists", loser[1]["error"].lower())
+
+        self.assertEqual(
+            self._query("SELECT COUNT(*) FROM users WHERE role = 'admin'")[0][0], 1
+        )
+        self.assertEqual(
+            self._query("SELECT COUNT(*) FROM admin_recovery_codes")[0][0], 8
+        )
 
 
 if __name__ == "__main__":

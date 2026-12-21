@@ -19,27 +19,43 @@ it for real financial data.
   passwords (WebCrypto PBKDF2), HttpOnly `SameSite=Strict` session cookies, and
   server-side page protection for customer and admin areas.
 - **Cloudflare D1 (SQLite-compatible) persistence** for users, accounts,
-  transactions, sessions, support chats, presence, typing, requests and the audit
-  log. Schema lives in `migrations/0001_init.sql`.
-- **One administrator, created once** at `/admin/setup`. Customers self-register at
-  `/signup` with their own password and can never create accounts or access admin
-  routes. Staff can also onboard customers with a one-time temporary password
-  (`FB-XXXX-XXXX`) that must be changed before moving money.
+  transactions, sessions, support chats, presence, typing, requests, recovery
+  codes, editable FAQs and the audit log. Schema lives in
+  `migrations/0001_init.sql` and `migrations/0002_security_support.sql`.
+- **One administrator, created once** at `/admin/setup`. The database enforces at
+  most one admin account with a unique partial index, and setup retires to
+  `/admin/login` as soon as the first admin exists. Setup issues **8 single-use
+  hashed recovery codes** (shown once, with copy/download) and offers a
+  recovery-code password reset on admin sign-in; the admin **Security** page shows
+  how many codes remain and can regenerate all 8. Customers self-register at
+  `/signup` as customers only and can never create accounts or access admin
+  routes. Signup automatically opens a **$0 Everyday Checking** account. Staff can
+  also onboard customers with a one-time temporary password (`FB-XXXX-XXXX`) that
+  must be changed before moving money; admin-created customers also get a $0
+  Everyday Checking account automatically, and admins can open extra accounts from
+  **Accounts → New account**.
 - **Every customer money movement waits for processing.** Transfers between own
   accounts, bill payments, sends to another customer, due scheduled payments,
   external-account transfers, wire transfers, mobile check deposits, rewards
   redemptions, loan requests and card requests are all submitted as pending and
   only take effect when processed from the back office. Customer copy uses
   pending/processing/cleared language only.
-- **Live customer support chat** on every ticket: shared thread history, live
-  messages, online status, typing indicator and read receipts/delivery markers,
-  backed by D1 (`presence`, `typing`, read timestamps) and polled by the customer
-  app and the admin inbox.
+- **Service Centre and live customer support** on every ticket: a service centre
+  with topic categories, a category chooser, topic-grouped and popular FAQs and
+  live chat with shared thread history, live messages, honest online/away status,
+  typing indicator and read receipts/delivery markers. FAQ content is stored in D1 and
+  fully editable per language from the admin FAQ manager (add, edit, hide,
+  reorder, mark popular, delete). The admin inbox shows live conversations, topic
+  category badges, unread counts and reading state.
+- **Light theme only everywhere** — customer app, Service Centre, sign-in,
+  sign-up, admin setup and admin back office. There is no dark mode, theme toggle
+  or `prefers-color-scheme` switching in the deployed app.
 - **Six customer languages** — English, Español, Français, Deutsch, Tiếng Việt and
-  ไทย — across the customer app, sign-in, sign-up and one-time admin setup. The
-  chosen language is stored in the browser and on the customer profile. The admin
-  back office stays in English. User-authored content (names, notes, ticket text,
-  transaction descriptions, etc.) is shown verbatim and never translated.
+  ไทย — across the customer app, Service Centre, FAQs, sign-in, sign-up and
+  one-time admin setup. The chosen language is stored in the browser and on the
+  customer profile. The admin back office stays in English. User-authored content
+  (names, notes, ticket text, FAQ text, transaction descriptions, etc.) is shown
+  verbatim and never translated.
 - **Customer app:** responsive phone-to-desktop shell; multiple accounts with
   ten-digit account numbers and copy action; hide/show balances; recent activity
   and transaction detail; spending by category; budgets and savings goal; payees;
@@ -49,19 +65,23 @@ it for real financial data.
   with requests, cancellation and repayment; credit-card requests and card
   lock/unlock; cash-back offers and points redemption; CSV statements;
   notifications; profile photo upload/removal (resized in browser);
-  profile/address edits; transaction PIN; session revocation and sign-in history.
+  profile/address edits; transaction PIN; session revocation and sign-in history;
+  grouped **More** page and **Service Centre** with support chat and FAQs.
 - **Admin back office:** overview counters; customer creation/editing, detail view,
   suspension, password reset and avatar view; account opening/editing, freeze,
   close and balance adjustment; transaction add/edit/delete with ledger
   rebalancing; processing queues for money requests (transfers, payments, sends,
   scheduled, external transfers, loan repayments, rewards), wires, deposits, card
-  requests and loans; live support inbox with replies; audit log.
+  requests and loans; live support inbox with replies, topic filters and unread
+  status; FAQ manager with six-language translations; Security page with recovery
+  code status and regeneration; audit log.
 - **Real ledger consistency:** multi-write operations use D1 batches with guarded
   decision tokens so a request can only be decided once, and edits/adjustments
   rebalance affected accounts.
 - **Security basics:** origin-checked mutating requests, CSP and security headers,
-  HSTS on HTTPS, login throttling, session expiry/revocation, customer data
-  isolation and parameterized SQL throughout.
+  HSTS on HTTPS, login throttling, session expiry/revocation, single-admin DB
+  constraint, hashed single-use admin recovery codes, customer data isolation and
+  parameterized SQL throughout.
 
 ## Areas
 
@@ -82,13 +102,15 @@ Unauthenticated requests for `/` redirect to `/login`; `/admin` redirects to
 1. Create a free Cloudflare account (no credit card).
 2. Create a D1 database named `futurebank` and copy its Database ID into
    `wrangler.jsonc`.
-3. Apply `migrations/0001_init.sql` in the D1 console or with
+3. Apply the migrations in order (`migrations/0001_init.sql` and
+   `migrations/0002_security_support.sql`) in the D1 console or with
    `npx wrangler d1 migrations apply futurebank --remote`.
 4. Connect the `Rapas11/Futurebank` GitHub repository in **Workers & Pages →
    Create application → GitHub** with project name `futurebank`, branch `main`,
    empty build command and default deploy command `npx wrangler deploy`.
 5. Open `https://futurebank.<your-subdomain>.workers.dev/admin/setup` to create the
-   administrator and `/signup` to create a customer.
+   administrator (save the 8 recovery codes shown once), then `/signup` to create a
+   customer.
 
 For the dashboard-only path, CLI commands, verification and troubleshooting, see
 [`DEPLOY_CLOUDFLARE.md`](DEPLOY_CLOUDFLARE.md).
@@ -116,14 +138,18 @@ or:
 npm test
 ```
 
-The 60 tests cover auth and role guards, page protection and security headers,
-cookie flags, login throttling, password changes and session revocation,
-cross-origin blocking, customer isolation, transfers, payments and sends waiting
-for processing, cancel and decline paths, scheduled payments, deposits, wires,
-loan requests/repayments, card requests, rewards, external accounts, support
-threads with live presence/typing/read receipts, language preferences, profile
-photos, ten-digit account numbers, balance adjustments and ledger rebalancing,
-temporary-password gating, audit logging and unknown routes.
+The 67 tests cover auth and role guards, single-admin DB constraint and concurrent
+setup, 8 hashed single-use recovery codes and password recovery flow, page
+protection and security headers, cookie flags, login throttling, password changes
+and session revocation, cross-origin blocking, customer isolation, auto-opened $0
+Everyday Checking on signup and admin customer creation, transfers, payments and
+sends waiting for processing, cancel and decline paths, scheduled payments,
+deposits, wires, loan requests/repayments, card requests, rewards, external
+accounts, support topic categories, live presence/typing/read receipts, seeded and
+editable six-language FAQs, language preferences, profile photos, ten-digit account
+numbers, balance adjustments and ledger rebalancing, temporary-password gating,
+light-theme/customer-copy checks, audit logging and unknown routes (including the
+retired preview route).
 
 ### Run the Worker locally with Wrangler
 
@@ -158,18 +184,19 @@ It is not used by the Cloudflare deployment. Its tests are
 wrangler.jsonc         Worker + D1 + static-assets configuration
 package.json           Wrangler dependency and dev/test/migrate scripts
 migrations/0001_init.sql  Full D1 schema (tables, constraints, indexes)
+migrations/0002_security_support.sql  Single-admin index, admin recovery codes, support categories, FAQs
 
 worker/index.js        Worker entry: page routes, auth gates, security headers, asset serving
 worker/api.js          API route table
 worker/shared.js       D1 helpers, validation, formatting, notifications, guarded decisions, support helpers
-worker/auth-api.js     setup-admin, register, login, logout, me, change-password
+worker/auth-api.js     setup-admin, register, admin recovery and security, login, logout, me, change-password
 worker/customer-api.js Customer overview, profile/avatar, preferences, PIN, transfers, payments, sends,
                        payees, scheduled payments, deposits, external accounts, budgets, offers, sessions, CSV
 worker/customer-extra.js Wires, beneficiaries, card requests, loans and loan repayments
 worker/admin-api.js    Back-office overview, customers, accounts, transactions and audit log
 worker/admin-decisions.js Wire, card-request, loan and deposit decisions
 worker/admin-money.js  Queue for every pending money request (transfer/payment/send/scheduled/external/loan/reward)
-worker/support-api.js  Customer and admin support threads, presence, typing indicators and read receipts
+worker/support-api.js  Customer and admin support threads, categories, editable FAQs, presence, typing and read receipts
 worker/d1-shim.mjs     Test-only D1 API shim backed by node:sqlite
 worker/test_server.mjs Test-only local HTTP harness for the Worker
 
@@ -178,7 +205,7 @@ public/                Production frontend assets uploaded with the Worker
   login.html, signup.html, admin-setup.html, auth.js, signup.js, setup.js, auth.css
   admin.html, admin.js, admin.css
 
-test_worker.py         Worker integration/feature tests (60 tests)
+test_worker.py         Worker integration/feature tests (67 tests)
 server.py, store.py, security.py, test_server.py   Legacy Python reference server and tests
 ```
 
@@ -191,14 +218,18 @@ repository root. The Cloudflare Worker serves only `public/`.
 The database starts empty: no seeded customers, balances or accounts.
 
 1. Deploy (or run locally) and open `/admin/setup`.
-2. Create the administrator with your own name, email and password. This one-time
-   page then redirects to `/admin/login`.
+2. Create the administrator with your own name, email and password. Save the 8
+   single-use recovery codes shown once (copy or download them; they are never
+   shown again — regenerating from **Security** replaces all 8). Setup then retires
+   and redirects to `/admin/login`.
 3. Open `/signup` in another browser to create a customer, or create one from the
-   back office.
-4. Sign in at `/admin`, open an account for the customer from **Accounts**, and
-   fund it with a balance adjustment or by processing a pending deposit/transfer.
-5. Sign in as the customer at `/login`. The app shows the accounts and activity
-   once the back office opens/funds them.
+   back office. Every new customer automatically gets a $0 **Everyday Checking**
+   account.
+4. Sign in as the admin to view activity, use **Accounts → New account** for extra
+   accounts, fund balances with a balance adjustment or by processing a pending
+   deposit/transfer, and manage **Support**, **FAQs** and **Security**.
+5. Sign in as the customer at `/login`. The app shows the opened Everyday Checking
+   account and all activity.
 
 ## API outline
 
@@ -212,8 +243,9 @@ back-office decision is recorded.
 Auth:
 
 - `GET /api/health`
-- `POST /api/auth/setup-admin` — `{ name, email, phone, password }`, first run only
-- `POST /api/auth/register` — `{ name, email, phone, password, language }`
+- `POST /api/auth/setup-admin` — `{ name, email, phone, password }`, first run only; returns 8 recovery codes once
+- `POST /api/auth/register` — `{ name, email, phone, password, language }`; auto-opens $0 Everyday Checking
+- `POST /api/auth/admin-recover` — `{ email, code, newPassword }`; single-use recovery-code reset
 - `POST /api/auth/login` — `{ email, password }`
 - `POST /api/auth/logout`
 - `GET /api/auth/me`
@@ -236,7 +268,8 @@ Customer:
 - `GET|POST /api/customer/payees`, `PATCH|DELETE /api/customer/payees/:id`
 - `POST /api/customer/scheduled`, `DELETE /api/customer/scheduled/:id`
 - `POST /api/customer/notifications/read` — `{}` or `{ id }`
-- `GET|POST /api/customer/support`, `POST /api/customer/support/:id/messages`,
+- `GET|POST /api/customer/support` (optional `category` on create),
+  `POST /api/customer/support/:id/messages`,
   `POST /api/customer/support/:id/read`, `POST /api/customer/support/:id/typing`
 - `POST /api/customer/deposits` — `{ accountId, amountCents, checkNumber, pin }`
 - `POST /api/customer/external-accounts`, `DELETE /api/customer/external-accounts/:id`,
@@ -270,6 +303,8 @@ Admin:
 - `GET /api/admin/loans`, `POST /api/admin/loans/:id` — `{ action }`
 - `GET /api/admin/support`, `POST /api/admin/support/:id/reply`,
   `POST /api/admin/support/:id/read`, `POST /api/admin/support/:id/typing`
+- `GET|POST /api/admin/faqs`, `PATCH|DELETE /api/admin/faqs/:id` — editable six-language FAQs
+- `GET /api/admin/security`, `POST /api/admin/security/recovery-codes` — `{ password }` regenerates 8 recovery codes
 - `GET /api/admin/audit`
 
 Every back-office change writes to the audit log. Balance adjustments and
@@ -280,8 +315,11 @@ consistent.
 
 - No banking licence, no real money, no card issuing and no connection to ACH,
   card networks or payment rails. Balances are bookkeeping rows in D1.
-- No KYC/AML checks, email, SMS, MFA, statement PDFs or password recovery by email.
-  Statements download as CSV and alerts stay in the app.
+- No KYC/AML checks, email, SMS, MFA, statement PDFs or customer password reset by
+  email. Admins can reset their password with the one-time recovery codes from
+  setup or the Security page; customer passwords can be reset by the admin from
+  the customer detail view. Statements download as CSV and alerts stay in the
+  app.
 - Profile photos are resized in the browser to a 512 px JPEG before upload and
   stored as image bytes in D1 (2 MB request limit); there is no image CDN or
   malware scanning.

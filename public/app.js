@@ -16,6 +16,7 @@
     loans: [],
     notifications: [],
     support: [],
+    faqs: [],
     supportOnline: false,
     supportUnread: 0,
     deposits: [],
@@ -56,6 +57,38 @@
   const lastLoginMetaEl = document.getElementById('lastLoginMeta');
   const passwordMetaEl = document.getElementById('passwordMeta');
   const pinMetaEl = document.getElementById('pinMeta');
+
+  const supportOverlay = document.getElementById('supportOverlay');
+  const supportCenterScreen = document.getElementById('supportCenterScreen');
+  const supportChatScreen = document.getElementById('supportChatScreen');
+  const supportScrollEl = document.getElementById('supportScroll');
+  const supportGreetingEl = document.getElementById('supportGreeting');
+  const supportHeroStatusEl = document.getElementById('supportHeroStatus');
+  const supportPillStatusEl = document.getElementById('supportPillStatus');
+  const supportRecentListEl = document.getElementById('supportRecentList');
+  const supportFaqTabsEl = document.getElementById('supportFaqTabs');
+  const supportFaqListEl = document.getElementById('supportFaqList');
+  const supportCatSheetEl = document.getElementById('supportCatSheet');
+  const supportCatScrimEl = document.getElementById('supportCatScrim');
+  const supportCatCloseEl = document.getElementById('supportCatClose');
+  const supportSheetStatusEl = document.getElementById('supportSheetStatus');
+  const supportChatBodyEl = document.getElementById('supportChatBody');
+  const supportChatMessagesEl = document.getElementById('supportChatMessages');
+  const supportIntroTextEl = document.getElementById('supportIntroText');
+  const supportTypingEl = document.getElementById('supportTyping');
+  const supportSuggestEl = document.getElementById('supportSuggest');
+  const supportChatCategoryEl = document.getElementById('supportChatCategory');
+  const supportChatStatusEl = document.getElementById('supportChatStatus');
+  const supportChatInputEl = document.getElementById('supportChatInput');
+  const supportChatFormEl = document.getElementById('supportChatForm');
+  const supportSendBtnEl = document.getElementById('supportSendBtn');
+  const supportChatErrorEl = document.getElementById('supportChatError');
+  const supportTileBadgeEl = document.getElementById('supportTileBadge');
+
+  [supportGreetingEl, supportHeroStatusEl, supportPillStatusEl, supportChatStatusEl,
+    supportSheetStatusEl, supportChatCategoryEl, supportIntroTextEl].forEach((el) => {
+    if (el) el.setAttribute('data-i18n-skip', '');
+  });
 
   let lastFocus = null;
   let toastTimer = 0;
@@ -829,15 +862,15 @@
   // ----------------------------------------------------------------- sheet
 
   function openSheet(key, data) {
+    if (key === 'support') {
+      if (sheet.classList.contains('is-open')) closeSheet();
+      openSupport('center');
+      return;
+    }
     const build = templates[key];
     if (!build) return;
     activeSheet = { key, data: data || {} };
     openSheetContent(build(data || {}));
-    if (key === 'support') {
-      startSupportPoll();
-      markSupportRead();
-      pollSupport();
-    }
   }
 
   function refreshSheet() {
@@ -895,6 +928,7 @@
     const target = document.getElementById(`screen-${name}`);
     if (!target) return;
 
+    if (supportUi.open) closeSupport({ restoreFocus: false });
     screens.forEach((screen) => screen.classList.toggle('is-active', screen === target));
     tabs.forEach((tab) => {
       const on = tab.dataset.screen === name;
@@ -1684,75 +1718,6 @@
           </ul>` : '<p class="empty">No deposits submitted.</p>'}`,
     }),
 
-    support: () => {
-      const open = state.support.filter((t) => t.status !== 'closed');
-      const past = state.support.filter((t) => t.status === 'closed');
-      return {
-        kicker: 'Help centre',
-        title: 'Support',
-        body: `
-          <div class="support-hero">
-            <span class="support-hero__ic"><svg class="icon"><use href="#i-chat"/></svg></span>
-            <span class="support-hero__main">
-              <strong>Chat with customer care</strong>
-              <span class="support-hero__status" id="supportStatus">${supportStatusHtml()}</span>
-            </span>
-          </div>
-
-          <div class="faq">
-            <h3 class="faq__title">Common questions</h3>
-            <details class="faq__item">
-              <summary>How do I move money between my accounts?</summary>
-              <p>Open Pay, choose Transfer between accounts, pick the two accounts and the amount. Transfers are pending until they clear.</p>
-            </details>
-            <details class="faq__item">
-              <summary>How long does a mobile deposit take?</summary>
-              <p>A deposit stays pending until it clears. Once cleared, the amount appears in your available balance.</p>
-            </details>
-            <details class="faq__item">
-              <summary>How do I send money to someone?</summary>
-              <p>Send money uses the email address on another Futurebank customer's account. Recent recipients are saved automatically.</p>
-            </details>
-            <details class="faq__item">
-              <summary>Why is an account frozen?</summary>
-              <p>A frozen account cannot move money. Message us below and we will help unfreeze it.</p>
-            </details>
-            <details class="faq__item">
-              <summary>How do I change my password?</summary>
-              <p>Go to Profile &amp; settings, then Change password. Saving a new password signs out your other sessions.</p>
-            </details>
-          </div>
-
-          ${open.length ? `
-            <div class="tickets">
-              <h3 class="faq__title">Your conversation</h3>
-              ${open.map(supportThread).join('')}
-            </div>` : `
-            <div class="chat-start">
-              <h3 class="faq__title">Start a conversation</h3>
-              <p class="chat-start__hint">Tell us what you need. A person from customer care replies right here.</p>
-              <form class="form" data-form="support" novalidate>
-                <label class="field">
-                  <span>Subject</span>
-                  <input name="subject" placeholder="What do you need help with?" required maxlength="100">
-                </label>
-                <label class="field">
-                  <span>Message</span>
-                  <textarea name="body" rows="4" placeholder="Tell us what happened" required maxlength="2000"></textarea>
-                </label>
-                <p class="form-error" role="alert" hidden></p>
-                <button class="btn btn--primary" type="submit">Send message</button>
-              </form>
-            </div>`}
-
-          ${past.length ? `
-            <div class="tickets tickets--past">
-              <h3 class="faq__title">Past conversations</h3>
-              ${past.map(supportThread).join('')}
-            </div>` : ''}`,
-      };
-    },
-
     'budget-form': () => ({
       kicker: 'Plan',
       title: 'Monthly budgets',
@@ -1883,167 +1848,641 @@
 
   // ------------------------------------------------------------ live support
 
-  function supportStatusHtml() {
-    const online = Boolean(state.supportOnline);
-    return `<i aria-hidden="true"${online ? ' class="is-online"' : ''}></i> ${
-      online ? 'Online now' : 'Away · we reply here'
-    }`;
-  }
+  const SUPPORT_CATS = ['transfers', 'cards', 'account', 'bills', 'fraud', 'other'];
+  const SUPPORT_CAT_UI = {
+    transfers: {
+      labelKey: 'supportTopicTransfers', label: 'Transfers',
+      tabKey: 'supportTabTransfers', tab: 'Transfers',
+      icon: 'i-swap', tint: 'tint-blue',
+      introKey: 'supportIntroTransfers',
+      intro: "Hi {name} — you're through to Futurebank Care. I can help with a transfer that's pending, missing or failed. What's happening with your transfer?",
+    },
+    cards: {
+      labelKey: 'supportTopicCards', label: 'Cards & payments',
+      tabKey: 'supportTabCards', tab: 'Cards',
+      icon: 'i-card', tint: 'tint-teal',
+      introKey: 'supportIntroCards',
+      intro: "Hi {name} — you're through to Futurebank Care. I can help with cards, payments, limits or a declined transaction. What's going on?",
+    },
+    account: {
+      labelKey: 'supportTopicAccount', label: 'Account & deposits',
+      tabKey: 'supportTabAccount', tab: 'Account',
+      icon: 'i-wallet', tint: 'tint-indigo',
+      introKey: 'supportIntroAccount',
+      intro: "Hi {name} — you're through to Futurebank Care. I can help with your profile, password or PIN, statements and deposits. What do you need a hand with?",
+    },
+    bills: {
+      labelKey: 'supportTopicBills', label: 'Bills & loans',
+      tabKey: 'supportTabBills', tab: 'Bills',
+      icon: 'i-receipt', tint: 'tint-amber',
+      introKey: 'supportIntroBills',
+      intro: "Hi {name} — you're through to Futurebank Care. I can help with bills, scheduled payments and loan repayments. What would you like to check?",
+    },
+    fraud: {
+      labelKey: 'supportTopicFraud', label: 'Report fraud',
+      tabKey: 'supportTabFraud', tab: 'Fraud',
+      icon: 'i-shield', tint: 'tint-rose',
+      introKey: 'supportIntroFraud',
+      intro: "Hi {name} — you're through to Futurebank Care. If you think money or your card is at risk, freeze your card in Cards → Freeze card straight away. Tell me what you've noticed and I'll help you secure everything.",
+    },
+    other: {
+      labelKey: 'supportTopicOther', label: 'General',
+      tabKey: 'supportTabOther', tab: 'Other',
+      icon: 'i-chat', tint: 'tint-slate',
+      introKey: 'supportIntroOther',
+      intro: "Hi {name} — you're through to Futurebank Care. Tell me what you need a hand with and I'll do my best to help.",
+    },
+  };
 
-  function supportSignature(ticket) {
-    return JSON.stringify([
-      ticket.status,
-      (ticket.messages || []).map((m) => [m.author, m.body, m.createdAt, m.readAt || '']),
-      ticket.typing ? [Boolean(ticket.typing.support), Boolean(ticket.typing.customer)] : null,
-    ]);
-  }
-
-  function threadMessages(ticket) {
-    const messages = ticket.messages || [
-      { author: 'customer', body: ticket.body, createdAt: ticket.createdAt },
-    ];
-    return messages
-      .map((m) => `
-        <li class="thread__msg thread__msg--${m.author === 'support' ? 'support' : 'customer'}">
-          ${m.author === 'support' ? '<span class="thread__avatar" aria-hidden="true"><svg class="icon"><use href="#i-mark"/></svg></span>' : ''}
-          <span class="thread__bubble">
-            <span class="thread__who">${m.author === 'support' ? 'Customer care' : 'You'}</span>
-            <span class="thread__body" data-i18n-skip>${esc(m.body)}</span>
-            <span class="thread__when">${esc(whenLabel(m.createdAt))}${
-              m.author === 'customer'
-                ? ` · <span class="thread__state${m.readAt ? ' is-read' : ''}">${m.readAt ? 'Read' : 'Delivered'}</span>`
-                : ''
-            }</span>
-          </span>
-        </li>`)
-      .join('');
-  }
-
-  function supportThread(ticket) {
-    const signature = supportSignature(ticket);
-    return `
-      <article class="ticket" data-ticket="${ticket.id}" data-signature="${esc(signature)}">
-        <header class="ticket__head">
-          <span class="ticket__subject" data-i18n-skip>${esc(ticket.subject)}</span>
-          <span class="badge" data-badge="${ticket.id}">${esc(ticket.status)}</span>
-        </header>
-        <ol class="thread" data-thread="${ticket.id}">${threadMessages(ticket)}</ol>
-        <p class="thread__typing" data-typing="${ticket.id}" hidden>
-          <span class="thread__dots" aria-hidden="true"><i></i><i></i><i></i></span> Customer care is typing…
-        </p>
-        ${ticket.status !== 'closed' ? `
-          <form class="thread__form" data-form="support-reply" data-ticket-form="${ticket.id}" novalidate>
-            <input type="hidden" name="id" value="${ticket.id}">
-            <input name="body" placeholder="Write a message" maxlength="2000" required aria-label="Write a message">
-            <button class="btn btn--primary thread__send" type="submit" aria-label="Send message">
-              <svg class="icon"><use href="#i-send"/></svg>
-            </button>
-          </form>
-          <p class="form-error" role="alert" hidden></p>` : ''}
-      </article>`;
-  }
+  const supportUi = {
+    open: false,
+    screen: 'center',
+    sheetOpen: false,
+    draftCategory: 'transfers',
+    activeTicketId: null,
+    faqTab: 'popular',
+    faqOpenId: null,
+    pending: null,
+    sending: false,
+    lastFocus: null,
+    recentSig: '',
+    faqSig: '',
+    chatSig: '',
+  };
 
   let supportTimer = 0;
-  let supportBusy = false;
+  let supportPolling = false;
   let supportLastPoll = 0;
-  const typingSentAt = new Map();
+  let supportTypingPingAt = 0;
+  const supportReadInFlight = new Set();
+
+  const currentLang = () => (window.FBi18n && FBi18n.getLanguage ? FBi18n.getLanguage() : 'en');
+
+  function supportCategoryKey(value) {
+    return SUPPORT_CATS.includes(value) ? value : 'other';
+  }
+
+  function supportCatUi(value) {
+    return SUPPORT_CAT_UI[supportCategoryKey(value)];
+  }
+
+  function supportFirstName() {
+    const raw = state.user && state.user.name ? String(state.user.name).trim() : '';
+    return raw ? raw.split(/\s+/)[0] : 'there';
+  }
+
+  function activeSupportTicket() {
+    if (supportUi.activeTicketId == null) return null;
+    return state.support.find((t) => String(t.id) === String(supportUi.activeTicketId)) || null;
+  }
+
+  function supportTabLabel(key) {
+    if (key === 'popular') return i18nText('supportTabPopular', {}, 'Popular');
+    const ui = SUPPORT_CAT_UI[key] || SUPPORT_CAT_UI.other;
+    return i18nText(ui.tabKey, {}, ui.tab);
+  }
+
+  function supportChatTime(iso) {
+    if (!iso) return '';
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return '';
+    const locale = document.documentElement.lang || 'en';
+    return date.toLocaleTimeString(locale === 'en' ? 'en-US' : locale, { hour: 'numeric', minute: '2-digit' });
+  }
+
+  function supportShortWhen(iso) {
+    if (!iso) return '';
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return '';
+    const now = new Date();
+    const locale = document.documentElement.lang || 'en';
+    if (date.toDateString() === now.toDateString()) return supportChatTime(iso);
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    if (date.toDateString() === yesterday.toDateString()) return i18nText('yesterday', {}, 'Yesterday');
+    return date.toLocaleDateString(locale === 'en' ? 'en-US' : locale, { month: 'short', day: 'numeric' });
+  }
+
+  function faqText(faq) {
+    const lang = currentLang();
+    const translations = (faq && faq.translations) || {};
+    const entry = translations[lang] || translations.en || {};
+    return { q: String(entry.q || ''), a: String(entry.a || '') };
+  }
 
   function renderSupportBadge() {
-    const fab = document.getElementById('chatFab');
-    if (!fab) return;
     const count = Number(state.supportUnread || 0);
-    let badge = fab.querySelector('.chat-fab__badge');
-    fab.classList.toggle('has-unread', count > 0);
-    if (count > 0) {
-      if (!badge) {
-        badge = document.createElement('span');
-        badge.className = 'chat-fab__badge';
-        fab.appendChild(badge);
+    const text = count > 9 ? '9+' : String(count);
+    const fab = document.getElementById('chatFab');
+    if (fab) {
+      fab.classList.toggle('has-unread', count > 0);
+      let badge = fab.querySelector('.chat-fab__badge');
+      if (count > 0) {
+        if (!badge) {
+          badge = document.createElement('span');
+          badge.className = 'chat-fab__badge';
+          fab.appendChild(badge);
+        }
+        badge.textContent = text;
+      } else if (badge) {
+        badge.remove();
       }
-      badge.textContent = count > 9 ? '9+' : String(count);
-    } else if (badge) {
-      badge.remove();
+    }
+    if (supportTileBadgeEl) {
+      supportTileBadgeEl.hidden = count <= 0;
+      supportTileBadgeEl.textContent = count > 0 ? text : '';
     }
   }
 
-  function updateSupportSheet() {
-    if (!activeSheet || activeSheet.key !== 'support') return;
-    const statusEl = document.getElementById('supportStatus');
-    if (statusEl) statusEl.innerHTML = supportStatusHtml();
-    const scroller = sheetBody;
-    const nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 140;
-    state.support.forEach((ticket) => {
-      const article = sheetBody.querySelector(`[data-ticket="${ticket.id}"]`);
-      if (!article) return;
-      const signature = supportSignature(ticket);
-      if (article.dataset.signature === signature) return;
-      article.dataset.signature = signature;
-      const list = article.querySelector('[data-thread]');
-      if (list) list.innerHTML = threadMessages(ticket);
-      const badge = article.querySelector('[data-badge]');
-      if (badge) badge.textContent = ticket.status;
-      const typing = article.querySelector('[data-typing]');
-      if (typing) typing.hidden = !(ticket.typing && ticket.typing.support);
-    });
-    if (nearBottom) scroller.scrollTop = scroller.scrollHeight;
+  function renderSupportStatus() {
+    if (!supportOverlay) return;
+    const online = Boolean(state.supportOnline);
+    const name = supportFirstName();
+    supportOverlay.classList.toggle('is-away', !online);
+    if (supportGreetingEl) {
+      supportGreetingEl.textContent = i18nText('supportGreeting', { name }, `Hi ${name}`);
+    }
+    if (supportHeroStatusEl) {
+      supportHeroStatusEl.textContent = online
+        ? i18nText('supportStatusOnline', {}, 'Online now · replies in under a minute')
+        : i18nText('supportStatusAway', {}, "Away right now · leave a message and we'll reply here");
+    }
+    if (supportPillStatusEl) {
+      supportPillStatusEl.textContent = online
+        ? i18nText('supportPillOnline', {}, 'Online')
+        : i18nText('supportPillAway', {}, 'Away');
+    }
+    if (supportChatStatusEl) {
+      supportChatStatusEl.textContent = online
+        ? i18nText('supportStatusOnline', {}, 'Online now · replies in under a minute')
+        : i18nText('supportChatAway', {}, "Away · we'll reply here when we're back");
+    }
+    if (supportSheetStatusEl) {
+      supportSheetStatusEl.textContent = online
+        ? i18nText('supportSheetOnline', {}, 'Futurebank Care is online now — average reply under a minute.')
+        : i18nText('supportSheetAway', {}, "Futurebank Care is away right now — leave a message and we'll reply here.");
+    }
   }
 
-  async function markSupportRead() {
-    const pending = state.support.filter(
-      (ticket) => ticket.status !== 'closed' && Number(ticket.unread || 0) > 0,
-    );
-    if (!pending.length) return;
-    await Promise.all(
-      pending.map((ticket) => {
-        const seen = (ticket.messages || []).filter((m) => m.author === 'support');
-        const through = seen.length ? seen[seen.length - 1].createdAt : '';
-        return api(`/api/customer/support/${ticket.id}/read`, {
-          method: 'POST',
-          body: through ? { through } : {},
-        }).catch(() => null);
-      }),
-    );
-    state.support.forEach((ticket) => {
-      ticket.unread = 0;
-    });
-    state.supportUnread = 0;
+  function supportLastBody(ticket) {
+    const messages = ticket.messages || [];
+    if (messages.length) return messages[messages.length - 1].body || '';
+    return ticket.reply || ticket.body || '';
+  }
+
+  function renderSupportRecent(force = false) {
+    if (!supportRecentListEl) return;
+    const tickets = state.support
+      .slice()
+      .sort((a, b) => (a.status === 'closed' ? 1 : 0) - (b.status === 'closed' ? 1 : 0))
+      .slice(0, 4);
+    const signature = `${currentLang()}|${JSON.stringify(tickets.map((t) => [
+      t.id, t.subject, t.category, t.status, Number(t.unread || 0), supportLastBody(t),
+    ]))}`;
+    if (!force && signature === supportUi.recentSig) return;
+    supportUi.recentSig = signature;
+    if (!tickets.length) {
+      const empty = i18nText('supportNoRecent', {}, "No conversations yet. Start a chat and we'll pick it up here.");
+      supportRecentListEl.innerHTML = `<p class="conv-empty" data-i18n-skip>${esc(empty)}</p>`;
+      return;
+    }
+    supportRecentListEl.innerHTML = tickets.map((ticket) => {
+      const ui = supportCatUi(ticket.category);
+      const unread = Number(ticket.unread || 0);
+      return `
+        <button class="conv-row" type="button" data-support-ticket="${ticket.id}">
+          <span class="conv-ic ${ui.tint}"><svg class="icon"><use href="#${ui.icon}"/></svg></span>
+          <span class="conv-main">
+            <span class="conv-top">
+              <strong data-i18n-skip>${esc(ticket.subject)}</strong>
+              ${unread > 0 ? `<span class="unread">${unread > 9 ? '9+' : unread}</span>` : ''}
+            </span>
+            <span class="conv-sub" data-i18n-skip>${esc(supportLastBody(ticket))}</span>
+          </span>
+          <span class="conv-time" data-i18n-skip>${esc(supportShortWhen(ticket.createdAt))}</span>
+        </button>`;
+    }).join('');
+  }
+
+  function renderSupportFaqs(force = false) {
+    if (!supportFaqTabsEl || !supportFaqListEl) return;
+    const faqs = Array.isArray(state.faqs) ? state.faqs.filter((faq) => faq && faq.enabled !== false) : [];
+    const available = ['popular', ...SUPPORT_CATS].filter((key) => (
+      key === 'popular' ? faqs.some((faq) => faq.popular) : faqs.some((faq) => faq.category === key)
+    ));
+    const tabs = available.length ? available : ['popular'];
+    if (!tabs.includes(supportUi.faqTab)) supportUi.faqTab = tabs[0];
+    const signature = `${currentLang()}|${supportUi.faqTab}|${supportUi.faqOpenId || ''}|${JSON.stringify(faqs)}`;
+    if (!force && signature === supportUi.faqSig) return;
+    supportUi.faqSig = signature;
+
+    supportFaqTabsEl.innerHTML = tabs.map((key) => {
+      const active = key === supportUi.faqTab;
+      return `<button class="help-tab${active ? ' is-active' : ''}" type="button" role="tab" data-support-faq-tab="${key}" aria-selected="${active}" data-i18n-skip>${esc(supportTabLabel(key))}</button>`;
+    }).join('');
+
+    const items = supportUi.faqTab === 'popular'
+      ? faqs.filter((faq) => faq.popular)
+      : faqs.filter((faq) => faq.category === supportUi.faqTab);
+    if (!items.length) {
+      const empty = i18nText('supportNoFaqs', {}, "No answers here yet. Start a live chat and we'll help.");
+      supportFaqListEl.innerHTML = `<li class="faq-empty" data-i18n-skip>${esc(empty)}</li>`;
+      return;
+    }
+    supportFaqListEl.innerHTML = items.map((faq, index) => {
+      const text = faqText(faq);
+      const open = Number(supportUi.faqOpenId) === Number(faq.id);
+      const pop = faq.popular && supportUi.faqTab !== 'popular'
+        ? ` <span class="pop-tag" data-i18n-skip>${esc(i18nText('supportPopularTag', {}, 'Popular'))}</span>`
+        : '';
+      return `
+        <li class="faq-item${open ? ' is-open' : ''}">
+          <button class="faq-q" type="button" data-support-faq="${faq.id}" aria-expanded="${open}">
+            <span class="faq-num">${String(index + 1).padStart(2, '0')}</span>
+            <span class="faq-q-text"><span data-i18n-skip>${esc(text.q)}</span>${pop}</span>
+            <svg class="icon faq-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
+          </button>
+          <div class="faq-a" data-i18n-skip>${esc(text.a)}</div>
+        </li>`;
+    }).join('');
+  }
+
+  function supportMessageHtml(message) {
+    const isSupport = message.author === 'support';
+    const time = supportChatTime(message.createdAt);
+    const bubble = `<div class="bubble" data-i18n-skip>${esc(message.body)}</div>`;
+    if (isSupport) {
+      return `
+        <div class="msg msg--agent">
+          <span class="msg-avatar" aria-hidden="true"><svg viewBox="0 0 120 112"><use href="#mascot"/></svg></span>
+          <div class="msg-col">
+            ${bubble}
+            <span class="msg-meta" data-i18n-skip>${esc(time)}</span>
+          </div>
+        </div>`;
+    }
+    const read = Boolean(message.readAt);
+    const stateLabel = read
+      ? i18nText('supportRead', {}, 'Read')
+      : i18nText('supportDelivered', {}, 'Delivered');
+    return `
+      <div class="msg msg--user">
+        <div class="msg-col">
+          ${bubble}
+          <span class="msg-meta" data-i18n-skip>${esc(time)} · ${esc(stateLabel)}${read ? ' <svg class="icon" aria-hidden="true"><use href="#i-check-double"/></svg>' : ''}</span>
+        </div>
+      </div>`;
+  }
+
+  function renderSupportChat(force = false, forceBottom = false) {
+    if (!supportChatMessagesEl) return;
+    let ticket = activeSupportTicket();
+    if (!ticket && supportUi.activeTicketId != null) supportUi.activeTicketId = null;
+    ticket = activeSupportTicket();
+    const categoryKey = ticket ? supportCategoryKey(ticket.category) : supportCategoryKey(supportUi.draftCategory);
+    const ui = SUPPORT_CAT_UI[categoryKey];
+    const name = supportFirstName();
+    if (supportIntroTextEl) {
+      supportIntroTextEl.textContent = i18nText(ui.introKey, { name }, ui.intro.replace('{name}', name));
+    }
+    if (supportChatCategoryEl) {
+      supportChatCategoryEl.textContent = i18nText(ui.labelKey, {}, ui.label);
+    }
+    const messages = ticket && Array.isArray(ticket.messages) ? ticket.messages : [];
+    const typing = Boolean(ticket && ticket.typing && ticket.typing.support && !supportUi.pending);
+    const pending = supportUi.pending;
+    const signature = JSON.stringify([
+      currentLang(),
+      ticket ? ticket.id : 'draft',
+      categoryKey,
+      messages.map((m) => [m.author, m.body, m.createdAt, m.readAt || '']),
+      typing,
+      pending ? [pending.body, pending.createdAt] : null,
+    ]);
+    if (!force && signature === supportUi.chatSig) return;
+    supportUi.chatSig = signature;
+
+    const nearBottom = supportChatBodyEl
+      ? supportChatBodyEl.scrollHeight - supportChatBodyEl.scrollTop - supportChatBodyEl.clientHeight < 140
+      : false;
+    const parts = messages.map(supportMessageHtml);
+    if (pending) {
+      parts.push(`
+        <div class="msg msg--user msg--pending">
+          <div class="msg-col">
+            <div class="bubble" data-i18n-skip>${esc(pending.body)}</div>
+            <span class="msg-meta" data-i18n-skip>${esc(supportChatTime(pending.createdAt))} · ${esc(i18nText('supportSending', {}, 'Sending…'))}</span>
+          </div>
+        </div>`);
+    }
+    supportChatMessagesEl.innerHTML = parts.join('');
+    if (supportTypingEl) supportTypingEl.hidden = !typing;
+    if (supportSuggestEl) supportSuggestEl.hidden = Boolean(ticket) || Boolean(pending);
+    if ((forceBottom || nearBottom) && supportChatBodyEl) {
+      window.requestAnimationFrame(() => {
+        supportChatBodyEl.scrollTop = supportChatBodyEl.scrollHeight;
+      });
+    }
+  }
+
+  function showSupportError(message) {
+    if (!supportChatErrorEl) return;
+    supportChatErrorEl.textContent = message || '';
+    supportChatErrorEl.hidden = !message;
+  }
+
+  function hideSupportError() {
+    if (!supportChatErrorEl) return;
+    supportChatErrorEl.hidden = true;
+    supportChatErrorEl.textContent = '';
+  }
+
+  function upsertSupportTicket(ticket) {
+    if (!ticket) return;
+    const copy = { ...ticket, unread: Number(ticket.unread || 0) };
+    const index = state.support.findIndex((item) => String(item.id) === String(copy.id));
+    if (index >= 0) state.support.splice(index, 1, copy);
+    else state.support.unshift(copy);
+    state.supportUnread = state.support.reduce((total, item) => total + Number(item.unread || 0), 0);
     renderSupportBadge();
   }
 
-  async function pollSupport() {
-    if (supportBusy) return;
-    const open = Boolean(activeSheet && activeSheet.key === 'support');
-    if (!open) {
-      if (activeSheet) return;
-      if (Date.now() - supportLastPoll < 10000) return;
+  function supportSubject(body) {
+    const clean = String(body || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return 'Support request';
+    if (clean.length <= 80) return clean;
+    return `${clean.slice(0, 79).trimEnd()}…`;
+  }
+
+  async function markTicketRead(ticket) {
+    if (!ticket || !Number(ticket.unread || 0)) return;
+    if (supportReadInFlight.has(ticket.id)) return;
+    supportReadInFlight.add(ticket.id);
+    const seen = (ticket.messages || []).filter((m) => m.author === 'support');
+    const through = seen.length ? seen[seen.length - 1].createdAt : (ticket.repliedAt || '');
+    try {
+      await api(`/api/customer/support/${ticket.id}/read`, {
+        method: 'POST',
+        body: through ? { through } : {},
+      });
+      const current = state.support.find((item) => String(item.id) === String(ticket.id));
+      if (current) current.unread = 0;
+      state.supportUnread = state.support.reduce((total, item) => total + Number(item.unread || 0), 0);
+      renderSupportBadge();
+      renderSupportRecent(true);
+    } catch (err) {
+      // The next poll or open retries.
+    } finally {
+      supportReadInFlight.delete(ticket.id);
     }
-    supportBusy = true;
+  }
+
+  function maybeMarkActiveSupportRead() {
+    if (!supportUi.open || supportUi.screen !== 'chat') return;
+    const ticket = activeSupportTicket();
+    if (ticket && Number(ticket.unread || 0) > 0) markTicketRead(ticket);
+  }
+
+  async function sendSupportMessage(raw) {
+    const body = String(raw || '').trim();
+    if (!body || supportUi.sending) return;
+    const input = supportChatInputEl;
+    hideSupportError();
+    supportUi.sending = true;
+    if (supportSendBtnEl) supportSendBtnEl.disabled = true;
+    supportUi.pending = { body, createdAt: new Date().toISOString() };
+    renderSupportChat(true, true);
+    try {
+      let ticket = null;
+      if (supportUi.activeTicketId != null) {
+        const existing = activeSupportTicket();
+        if (!existing) throw new Error(i18nText('supportTicketGone', {}, 'That conversation is no longer available. Start a new chat.'));
+        const seen = (existing.messages || []).filter((m) => m.author === 'support');
+        const through = seen.length ? seen[seen.length - 1].createdAt : (existing.repliedAt || '');
+        const result = await api(`/api/customer/support/${existing.id}/messages`, {
+          method: 'POST',
+          body: through ? { body, through } : { body },
+        });
+        ticket = result.ticket;
+      } else {
+        const result = await api('/api/customer/support', {
+          method: 'POST',
+          body: { subject: supportSubject(body), body, category: supportCategoryKey(supportUi.draftCategory) },
+        });
+        ticket = result.ticket;
+        if (ticket) supportUi.activeTicketId = ticket.id;
+      }
+      supportUi.pending = null;
+      supportUi.sending = false;
+      if (ticket) upsertSupportTicket({ ...ticket, unread: 0 });
+      if (input) input.value = '';
+      renderSupportChat(true, true);
+      renderSupportRecent(true);
+      renderSupportBadge();
+      if (input) input.focus({ preventScroll: true });
+    } catch (err) {
+      supportUi.pending = null;
+      supportUi.sending = false;
+      if (input && !input.value.trim()) input.value = body;
+      showSupportError(err && err.message ? err.message : i18nText('supportSendFailed', {}, 'Message could not be sent. Try again.'));
+      renderSupportChat(true, true);
+      if (input) input.focus({ preventScroll: true });
+    } finally {
+      if (supportSendBtnEl) supportSendBtnEl.disabled = false;
+    }
+  }
+
+  function closeSupportCategorySheet() {
+    if (!supportUi.sheetOpen && !supportCatSheetEl?.classList.contains('is-open')) return;
+    supportUi.sheetOpen = false;
+    if (supportCatSheetEl) {
+      supportCatSheetEl.classList.remove('is-open');
+      supportCatSheetEl.setAttribute('aria-hidden', 'true');
+    }
+    if (supportCatScrimEl) supportCatScrimEl.classList.remove('is-open');
+  }
+
+  function openSupportCategorySheet() {
+    if (!supportUi.open) return;
+    supportUi.sheetOpen = true;
+    if (supportCatSheetEl) {
+      supportCatSheetEl.classList.add('is-open');
+      supportCatSheetEl.setAttribute('aria-hidden', 'false');
+    }
+    if (supportCatScrimEl) supportCatScrimEl.classList.add('is-open');
+    if (supportCatCloseEl) supportCatCloseEl.focus({ preventScroll: true });
+  }
+
+  function scrollSupportToFaq() {
+    const card = document.getElementById('supportHelpCard');
+    if (!card || !supportScrollEl) return;
+    const top = card.getBoundingClientRect().top - supportScrollEl.getBoundingClientRect().top
+      + supportScrollEl.scrollTop - 10;
+    supportScrollEl.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  }
+
+  function showSupportScreen(name, options = {}) {
+    const next = name === 'chat' ? 'chat' : 'center';
+    supportUi.screen = next;
+    if (supportCenterScreen) {
+      const active = next === 'center';
+      supportCenterScreen.classList.toggle('is-active', active);
+      supportCenterScreen.setAttribute('aria-hidden', String(!active));
+    }
+    if (supportChatScreen) {
+      const active = next === 'chat';
+      supportChatScreen.classList.toggle('is-active', active);
+      supportChatScreen.setAttribute('aria-hidden', String(!active));
+    }
+    closeSupportCategorySheet();
+    if (next === 'center') {
+      if (supportScrollEl) supportScrollEl.scrollTop = 0;
+      if (options.focus !== false && supportCenterScreen) {
+        const btn = supportCenterScreen.querySelector('[data-support-close]');
+        if (btn) btn.focus({ preventScroll: true });
+      }
+    } else {
+      renderSupportChat(true, true);
+      if (options.focus !== false && supportChatInputEl) {
+        supportChatInputEl.focus({ preventScroll: true });
+      }
+      maybeMarkActiveSupportRead();
+    }
+  }
+
+  function startNewSupportConversation(category) {
+    supportUi.draftCategory = supportCategoryKey(category);
+    supportUi.activeTicketId = null;
+    supportUi.pending = null;
+    supportUi.chatSig = '';
+    hideSupportError();
+    if (supportChatInputEl) supportChatInputEl.value = '';
+    closeSupportCategorySheet();
+    showSupportScreen('chat');
+    renderSupportChat(true, true);
+  }
+
+  function openSupportTicket(id) {
+    const ticket = state.support.find((item) => String(item.id) === String(id));
+    if (!ticket) return;
+    supportUi.activeTicketId = ticket.id;
+    supportUi.draftCategory = supportCategoryKey(ticket.category);
+    supportUi.pending = null;
+    supportUi.chatSig = '';
+    hideSupportError();
+    closeSupportCategorySheet();
+    showSupportScreen('chat');
+    renderSupportChat(true, true);
+    maybeMarkActiveSupportRead();
+  }
+
+  function openSupport(view = 'center') {
+    if (!supportOverlay) return;
+    if (!supportUi.open) {
+      supportUi.lastFocus = document.activeElement;
+      supportUi.open = true;
+      supportOverlay.hidden = false;
+      body.classList.add('support-open');
+    }
+    renderSupportStatus();
+    renderSupportRecent(true);
+    renderSupportFaqs(true);
+    if (view === 'live' || view === 'chat') {
+      let ticket = activeSupportTicket();
+      if (ticket && ticket.status === 'closed') {
+        supportUi.activeTicketId = null;
+        supportUi.pending = null;
+        ticket = null;
+      }
+      if (!ticket && supportUi.activeTicketId == null) {
+        const latest = state.support
+          .slice()
+          .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+          .find((item) => item.status !== 'closed');
+        if (latest) {
+          supportUi.activeTicketId = latest.id;
+          supportUi.draftCategory = supportCategoryKey(latest.category);
+        }
+      }
+      renderSupportChat(true, true);
+      showSupportScreen('chat');
+    } else if (view === 'faqs') {
+      showSupportScreen('center');
+      window.requestAnimationFrame(() => window.requestAnimationFrame(scrollSupportToFaq));
+    } else if (view === 'contact') {
+      showSupportScreen('center');
+      window.requestAnimationFrame(() => openSupportCategorySheet());
+    } else {
+      showSupportScreen('center');
+    }
+    pollSupport(true);
+  }
+
+  function closeSupport(options = {}) {
+    if (!supportUi.open) return;
+    closeSupportCategorySheet();
+    supportUi.open = false;
+    if (supportOverlay) supportOverlay.hidden = true;
+    body.classList.remove('support-open');
+    const focusTarget = supportUi.lastFocus;
+    supportUi.lastFocus = null;
+    if (options.restoreFocus !== false && focusTarget && typeof focusTarget.focus === 'function') {
+      focusTarget.focus({ preventScroll: true });
+    }
+  }
+
+  async function pollSupport(force = false) {
+    if (supportPolling) return;
+    const open = supportUi.open;
+    if (!force) {
+      const interval = open ? 3000 : 10000;
+      if (Date.now() - supportLastPoll < interval) return;
+    }
+    supportPolling = true;
     supportLastPoll = Date.now();
     try {
       const data = await api('/api/customer/support');
       state.support = data.tickets || [];
       state.supportOnline = Boolean(data.online);
       state.supportUnread = Number(data.unread || 0);
-      if (open) {
-        updateSupportSheet();
-        if (state.supportUnread > 0) markSupportRead();
-      }
+      if (Array.isArray(data.faqs)) state.faqs = data.faqs;
       renderSupportBadge();
+      if (supportUi.open) {
+        renderSupportStatus();
+        renderSupportRecent(false);
+        renderSupportFaqs(false);
+        renderSupportChat(false, false);
+        maybeMarkActiveSupportRead();
+      }
     } catch (err) {
       // Keep the last good conversation; the next poll retries.
     } finally {
-      supportBusy = false;
+      supportPolling = false;
     }
   }
 
   function startSupportPoll() {
     if (supportTimer) return;
-    supportTimer = window.setInterval(pollSupport, 3000);
+    supportTimer = window.setInterval(() => pollSupport(false), 3000);
   }
 
   function stopSupportPoll() {
     if (supportTimer) window.clearInterval(supportTimer);
     supportTimer = 0;
+  }
+
+  function renderSupportLanguage() {
+    renderSupportStatus();
+    renderSupportBadge();
+    if (!supportUi.open) {
+      supportUi.recentSig = '';
+      supportUi.faqSig = '';
+      supportUi.chatSig = '';
+      return;
+    }
+    renderSupportRecent(true);
+    renderSupportFaqs(true);
+    renderSupportChat(true, false);
   }
 
   // --------------------------------------------------------------- details
@@ -2601,60 +3040,6 @@
     }
   }
 
-  async function submitSupport(form) {
-    clearFormError(form);
-    const data = Object.fromEntries(new FormData(form).entries());
-    if (!String(data.subject || '').trim() || !String(data.body || '').trim()) {
-      setFormError(form, 'Add a subject and a message.');
-      return;
-    }
-    const button = form.querySelector('[type="submit"]');
-    button.disabled = true;
-    try {
-      await api('/api/customer/support', {
-        method: 'POST',
-        body: { subject: data.subject, body: data.body },
-      });
-      await refresh();
-      refreshSheet();
-      toast('Support request sent.');
-    } catch (err) {
-      setFormError(form, err.message || 'The request could not be sent.');
-      button.disabled = false;
-    }
-  }
-
-  async function submitSupportReply(form) {
-    clearFormError(form);
-    const data = Object.fromEntries(new FormData(form).entries());
-    const body = String(data.body || '').trim();
-    if (!body) {
-      setFormError(form, 'Write a message before sending.');
-      return;
-    }
-    const button = form.querySelector('[type="submit"]');
-    button.disabled = true;
-    try {
-      const ticket = state.support.find((item) => String(item.id) === String(data.id));
-      const seen = ((ticket && ticket.messages) || []).filter((m) => m.author === 'support');
-      const through = seen.length ? seen[seen.length - 1].createdAt : '';
-      await api(`/api/customer/support/${data.id}/messages`, {
-        method: 'POST',
-        body: through ? { body, through } : { body },
-      });
-      await refresh();
-      updateSupportSheet();
-      form.reset();
-      button.disabled = false;
-      const input = form.querySelector('input[name="body"]');
-      if (input) input.focus();
-      toast('Message sent.');
-    } catch (err) {
-      setFormError(form, err.message || 'The message could not be sent.');
-      button.disabled = false;
-    }
-  }
-
   async function submitExternal(form) {
     clearFormError(form);
     const data = Object.fromEntries(new FormData(form).entries());
@@ -3043,6 +3428,74 @@
       return;
     }
 
+    const supportOpen = event.target.closest('[data-support-open]');
+    if (supportOpen) {
+      event.preventDefault();
+      openSupport(supportOpen.dataset.supportOpen || 'center');
+      return;
+    }
+
+    if (event.target.closest('[data-support-close]')) {
+      closeSupport();
+      return;
+    }
+
+    const supportScreenBtn = event.target.closest('[data-support-screen-btn]');
+    if (supportScreenBtn) {
+      const view = supportScreenBtn.dataset.supportScreenBtn;
+      if (view === 'more') {
+        closeSupport({ restoreFocus: false });
+        showScreen('more');
+      } else {
+        showSupportScreen(view);
+      }
+      return;
+    }
+
+    const supportTicketBtn = event.target.closest('[data-support-ticket]');
+    if (supportTicketBtn) {
+      openSupportTicket(supportTicketBtn.dataset.supportTicket);
+      return;
+    }
+
+    const supportCategoryBtn = event.target.closest('[data-support-category]');
+    if (supportCategoryBtn) {
+      startNewSupportConversation(supportCategoryBtn.dataset.supportCategory);
+      return;
+    }
+
+    if (event.target.closest('[data-support-open-sheet]')) {
+      openSupportCategorySheet();
+      return;
+    }
+
+    const supportFaqTab = event.target.closest('[data-support-faq-tab]');
+    if (supportFaqTab) {
+      supportUi.faqTab = supportFaqTab.dataset.supportFaqTab || 'popular';
+      supportUi.faqOpenId = null;
+      renderSupportFaqs(true);
+      return;
+    }
+
+    const supportFaq = event.target.closest('[data-support-faq]');
+    if (supportFaq) {
+      const id = Number(supportFaq.dataset.supportFaq);
+      supportUi.faqOpenId = Number(supportUi.faqOpenId) === id ? null : id;
+      renderSupportFaqs(true);
+      return;
+    }
+
+    if (event.target.closest('[data-support-scroll-faq]')) {
+      scrollSupportToFaq();
+      return;
+    }
+
+    const supportPrompt = event.target.closest('[data-support-suggest], [data-support-quick]');
+    if (supportPrompt) {
+      sendSupportMessage(supportPrompt.textContent || '');
+      return;
+    }
+
     const txn = event.target.closest('[data-txn]');
     if (txn) {
       openTransaction(txn);
@@ -3096,8 +3549,6 @@
     else if (kind === 'budget') submitBudget(form);
     else if (kind === 'goal') submitGoal(form);
     else if (kind === 'redeem') submitRedeem(form);
-    else if (kind === 'support') submitSupport(form);
-    else if (kind === 'support-reply') submitSupportReply(form);
     else if (kind === 'external') submitExternal(form);
     else if (kind === 'external-transfer') submitExternalTransfer(form);
     else if (kind === 'password') submitPassword(form);
@@ -3105,14 +3556,27 @@
   });
 
   document.addEventListener('input', (event) => {
-    const form = event.target.closest('[data-ticket-form]');
-    if (!form) return;
-    const id = Number(form.dataset.ticketForm);
+    if (!event.target || event.target.id !== 'supportChatInput') return;
+    if (supportUi.activeTicketId == null) return;
     const now = Date.now();
-    if (now - (typingSentAt.get(id) || 0) < 1500) return;
-    typingSentAt.set(id, now);
-    api(`/api/customer/support/${id}/typing`, { method: 'POST' }).catch(() => {});
+    if (now - supportTypingPingAt < 1500) return;
+    supportTypingPingAt = now;
+    api(`/api/customer/support/${supportUi.activeTicketId}/typing`, { method: 'POST' }).catch(() => {});
   });
+
+  if (supportChatFormEl) {
+    supportChatFormEl.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const input = supportChatInputEl;
+      if (!input) return;
+      const text = input.value;
+      if (!text.trim()) {
+        input.focus();
+        return;
+      }
+      sendSupportMessage(text);
+    });
+  }
 
   document.addEventListener('change', (event) => {
     const target = event.target;
@@ -3129,10 +3593,23 @@
 
   scrim.addEventListener('click', closeSheet);
   sheetClose.addEventListener('click', closeSheet);
+  if (supportCatScrimEl) supportCatScrimEl.addEventListener('click', closeSupportCategorySheet);
+  if (supportCatCloseEl) supportCatCloseEl.addEventListener('click', closeSupportCategorySheet);
 
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && sheet.classList.contains('is-open')) closeSheet();
+    if (event.key !== 'Escape') return;
+    if (supportUi.sheetOpen) {
+      closeSupportCategorySheet();
+      return;
+    }
+    if (supportUi.open) {
+      closeSupport();
+      return;
+    }
+    if (sheet.classList.contains('is-open')) closeSheet();
   });
+
+  document.addEventListener('futurebank:language', renderSupportLanguage);
 
   window.addEventListener('hashchange', () => {
     const name = window.location.hash.replace('#', '');
@@ -3173,6 +3650,7 @@
     }
     renderAll();
     startSupportPoll();
+    pollSupport(true);
     if (window.FBi18n) {
       if (state.user && state.user.language) {
         syncingLanguage = true;

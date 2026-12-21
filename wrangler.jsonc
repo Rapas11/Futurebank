@@ -12,7 +12,7 @@
     {
       "binding": "DB",
       "database_name": "futurebank",
-      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+      "database_id": "fc3b6fde-235c-4bab-89d9-f6876e35f622",
       "migrations_dir": "migrations"
     }
   ],

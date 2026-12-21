@@ -1,12 +1,13 @@
 :root {
-  --navy: #071a33;
   --blue: #1468d4;
+  --blue-deep: #0b57b8;
   --ink: #0c1424;
-  --muted: #64728a;
-  --muted-2: #8d99ab;
-  --line: #e5ebf3;
-  --bg: #f3f6fa;
+  --muted: #5d6c84;
+  --muted-2: #8794a8;
+  --line: #dfe7f2;
+  --bg: #f3f7fc;
   --green: #0f9d76;
+  --teal: #0b7a6b;
   --danger: #b3261e;
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
@@ -26,9 +27,9 @@ body.auth-body {
   padding: calc(env(safe-area-inset-top, 0px) + 24px) 18px calc(env(safe-area-inset-bottom, 0px) + 24px);
   color: var(--ink);
   background:
-    radial-gradient(90% 60% at 90% 0%, rgba(56, 138, 240, 0.38), rgba(56, 138, 240, 0) 60%),
-    radial-gradient(70% 50% at 0% 100%, rgba(15, 109, 100, 0.28), rgba(15, 109, 100, 0) 65%),
-    linear-gradient(158deg, #0d3a6e 0%, #082648 48%, #06182e 100%);
+    radial-gradient(90% 60% at 90% 0%, rgba(64, 139, 236, 0.16), rgba(64, 139, 236, 0) 62%),
+    radial-gradient(70% 50% at 0% 100%, rgba(15, 138, 124, 0.1), rgba(15, 138, 124, 0) 65%),
+    linear-gradient(158deg, #f8fbff 0%, #eef5fd 55%, #e6f0fb 100%);
   font-family: var(--font);
   -webkit-font-smoothing: antialiased;
 }
@@ -37,14 +38,15 @@ body.auth-body {
 
 .icon { width: 20px; height: 20px; display: block; flex: none; }
 
-.auth-shell { width: 100%; max-width: 424px; }
+.auth-shell { width: 100%; max-width: 430px; }
+.auth-shell--setup { max-width: 520px; }
 
 .auth-brand {
   display: flex;
   align-items: center;
   gap: 11px;
   margin: 0 4px 18px;
-  color: #fff;
+  color: var(--ink);
 }
 
 .auth-brand__mark {
@@ -53,8 +55,9 @@ body.auth-body {
   width: 42px;
   height: 42px;
   border-radius: 12px;
+  color: #fff;
   background: linear-gradient(145deg, #2f8bf3, #0b57b8);
-  box-shadow: 0 10px 24px rgba(3, 20, 43, 0.35);
+  box-shadow: 0 10px 22px rgba(12, 87, 184, 0.24);
 }
 
 .auth-brand__mark .icon { width: 25px; height: 25px; }
@@ -62,13 +65,15 @@ body.auth-body {
 
 body[data-mode="admin"] .auth-brand__mark {
   background: linear-gradient(145deg, #139184, #085b54);
+  box-shadow: 0 10px 22px rgba(8, 91, 84, 0.22);
 }
 
 .auth-card {
   padding: 26px 22px 22px;
+  border: 1px solid #e2ebf6;
   border-radius: 24px;
   background: #fff;
-  box-shadow: 0 30px 70px rgba(2, 14, 31, 0.4);
+  box-shadow: 0 24px 60px rgba(15, 45, 86, 0.12);
 }
 
 .auth-eyebrow {
@@ -80,7 +85,7 @@ body[data-mode="admin"] .auth-brand__mark {
   color: var(--blue);
 }
 
-body[data-mode="admin"] .auth-eyebrow { color: #0b7a6b; }
+body[data-mode="admin"] .auth-eyebrow { color: var(--teal); }
 
 .auth-card h1 {
   margin: 0;
@@ -120,6 +125,7 @@ body[data-mode="admin"] .auth-eyebrow { color: #0b7a6b; }
 .auth-field input:focus {
   outline: 0;
   border-color: #a9c8ef;
+  background: #fff;
   box-shadow: 0 0 0 3px rgba(20, 104, 212, 0.13);
 }
 
@@ -153,6 +159,17 @@ body[data-mode="admin"] .auth-eyebrow { color: #0b7a6b; }
   border-radius: 10px;
   color: var(--danger);
   background: #fdf1ef;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.auth-success {
+  margin: 0 0 14px;
+  padding: 10px 12px;
+  border: 1px solid #c7e9dc;
+  border-radius: 10px;
+  color: #0b6b53;
+  background: #eefaf5;
   font-size: 12.5px;
   line-height: 1.45;
 }
@@ -191,7 +208,34 @@ body[data-mode="admin"] .auth-submit {
   box-shadow: 0 9px 20px rgba(7, 94, 86, 0.22);
 }
 
-.auth-submit:disabled { opacity: 0.65; cursor: wait; }
+.auth-submit:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.auth-btn-soft {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  color: var(--ink);
+  background: #f8fbff;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.auth-btn-soft:hover { border-color: #c5dbf5; color: var(--blue-deep); background: #f0f6fe; }
+
+.auth-back {
+  padding: 4px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.auth-back:hover { color: var(--blue); text-decoration: underline; }
 
 .auth-fine {
   margin: 12px 0 0;
@@ -200,6 +244,18 @@ body[data-mode="admin"] .auth-submit {
   line-height: 1.5;
   color: var(--muted-2);
 }
+
+.auth-linkbtn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--blue);
+  font: inherit;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.auth-linkbtn:hover { text-decoration: underline; }
 
 .auth-submit--link {
   display: block;
@@ -210,7 +266,7 @@ body[data-mode="admin"] .auth-submit {
 .auth-foot {
   margin-top: 22px;
   padding-top: 14px;
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
+  border-top: 1px solid rgba(12, 35, 66, 0.1);
 }
 
 .auth-foot .auth-note { margin: 0; }
@@ -220,18 +276,18 @@ body[data-mode="admin"] .auth-submit {
   text-align: center;
   font-size: 10px;
   line-height: 1.6;
-  color: rgba(255, 255, 255, 0.45);
+  color: var(--muted-2);
 }
 
 .auth-legal__link {
   display: block;
   margin-top: 6px;
-  color: rgba(255, 255, 255, 0.62);
+  color: var(--blue);
   font-weight: 600;
   text-decoration: none;
 }
 
-.auth-legal__link:hover { color: #fff; }
+.auth-legal__link:hover { text-decoration: underline; }
 
 .auth-signup {
   margin: 18px 0 0;
@@ -248,16 +304,75 @@ body[data-mode="admin"] .auth-submit {
   align-items: flex-start;
   gap: 8px;
   margin: 16px 6px 0;
-  color: rgba(255, 255, 255, 0.62);
+  color: var(--muted);
   font-size: 10.5px;
   line-height: 1.5;
 }
 
-.auth-note .icon { width: 15px; height: 15px; margin-top: 1px; }
+.auth-note .icon { width: 15px; height: 15px; margin-top: 1px; color: var(--blue); }
 
 body[data-mode="customer"] #adminDemo { display: none; }
 body[data-mode="admin"] #customerDemo { display: none; }
 body[data-mode="admin"] #signupRow { display: none; }
+
+/* Recovery codes (shown once after admin setup) */
+
+.recovery-codes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin: 0 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.recovery-codes li { min-width: 0; }
+
+.recovery-codes code {
+  display: block;
+  padding: 11px 10px;
+  border: 1px dashed #bcd7f5;
+  border-radius: 10px;
+  background: #f4f9ff;
+  color: #0a3d7c;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: center;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.auth-recover-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px;
+  margin-bottom: 14px;
+}
+
+.auth-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0 0 14px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: #f9fbfe;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.auth-check input {
+  width: 17px;
+  height: 17px;
+  margin: 1px 0 0;
+  accent-color: var(--blue);
+  flex: none;
+}
 
 /* Account opening page */
 
@@ -277,7 +392,7 @@ body[data-mode="admin"] #signupRow { display: none; }
   padding: 11px 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #fbfdff;
+  background: #f9fbfe;
   font-size: 12.5px;
   line-height: 1.5;
   color: var(--muted);
@@ -327,6 +442,12 @@ body[data-mode="admin"] #signupRow { display: none; }
 
 @media (min-width: 720px) {
   .auth-shell { max-width: 430px; }
+  .auth-shell--setup { max-width: 520px; }
+}
+
+@media (max-width: 380px) {
+  .recovery-codes { grid-template-columns: 1fr; }
+  .auth-recover-actions { grid-template-columns: 1fr; }
 }
 
 /* --------------------------------------------------------------- language */
@@ -338,17 +459,17 @@ body[data-mode="admin"] #signupRow { display: none; }
   align-items: center;
   gap: 10px;
   font-size: 12px;
-  color: rgba(255, 255, 255, 0.72);
+  color: var(--muted);
 }
 
 .lang-picker__select {
   min-width: 128px;
   padding: 7px 9px;
-  border: 1px solid rgba(255, 255, 255, 0.24);
+  border: 1px solid var(--line);
   border-radius: 9px;
-  background: rgba(255, 255, 255, 0.07);
-  color: #fff;
+  background: #fff;
+  color: var(--ink);
   font-size: 12px;
 }
 
-.lang-picker__select option { color: var(--ink, #0c1424); }
+.lang-picker__select option { color: var(--ink); }

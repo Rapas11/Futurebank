@@ -26,6 +26,7 @@ import {
   newReference,
   notificationJson,
   notify,
+  openEverydayChecking,
   payeeJson,
   run,
   scheduledJson,
@@ -152,14 +153,15 @@ export async function adminCustomerCreate(ctx) {
     }
     throw err;
   }
+  const checking = await openEverydayChecking(db, userId);
   await notify(
     db, userId, "Welcome to Futurebank",
-    "Your account is ready. Change the temporary password, then your first account can be opened for you.",
+    "Your profile is ready and your Everyday Checking account is open with a $0.00 balance. Change your temporary password, then set your PIN to start moving money.",
     "account",
   );
-  await audit(db, admin.id, "created customer", "user", userId, `${name} · ${email}`);
+  await audit(db, admin.id, "created customer", "user", userId, `${name} · ${email} · Everyday Checking opened`);
   const user = await first(db, "SELECT * FROM users WHERE id = ?", [userId]);
-  return ctx.json(201, { customer: userJson(user), tempPassword });
+  return ctx.json(201, { customer: userJson(user), tempPassword, account: accountJson(checking) });
 }
 
 export async function adminCustomerUpdate(ctx, customerId) {
