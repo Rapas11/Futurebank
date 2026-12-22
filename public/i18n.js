@@ -5279,6 +5279,204 @@
     'The attachment could not be read.': 'ไม่สามารถอ่านไฟล์แนบได้',
   });
 
+  // Funding reference, card showcase, investment products and home controls.
+  Object.assign(MESSAGES.en, { fundingCopied: '{label} copied.' });
+  Object.assign(MESSAGES.es, { fundingCopied: 'Se copió {label}.' });
+  Object.assign(MESSAGES.fr, { fundingCopied: '{label} copié.' });
+  Object.assign(MESSAGES.de, { fundingCopied: '{label} kopiert.' });
+  Object.assign(MESSAGES.vi, { fundingCopied: 'Đã sao chép {label}.' });
+  Object.assign(MESSAGES.th, { fundingCopied: 'คัดลอก{label}แล้ว' });
+
+  Object.assign(PHRASES.es, {
+    'Bank transfer': 'Transferencia bancaria',
+    Copy: 'Copiar',
+    'Copy reference': 'Copiar referencia',
+    'Cancel transaction': 'Cancelar transacción',
+    'I have made the transfer': 'He realizado la transferencia',
+    'Transaction cancelled.': 'Transacción cancelada.',
+    'Could not cancel the transaction.': 'No se pudo cancelar la transacción.',
+    'Card holder': 'Titular de la tarjeta',
+    Expires: 'Vence',
+    'Explore Investments': 'Explorar inversiones',
+    'Recent transactions': 'Movimientos recientes',
+    Spend: 'Gastar',
+    Save: 'Ahorrar',
+    'Explore your money': 'Explora tu dinero',
+    'Manage card': 'Gestionar tarjeta',
+    'Copy Your funding reference': 'Copiar tu referencia de financiación',
+    'Copy Bank': 'Copiar banco',
+    'Copy Account holder': 'Copiar titular de la cuenta',
+    'Copy Account number': 'Copiar número de cuenta',
+    'Copy Routing number': 'Copiar número de ruta',
+    'Copy SWIFT / BIC': 'Copiar SWIFT / BIC',
+    'Starter from $1,000 → $5,000 in 30 days. Plus from $10,000 → $50,000 in 60 days. Also explore Real Estate Trust, Tech Stocks Portfolio, Crypto Growth Fund and Balanced Income Fund.':
+      'Starter desde $1,000 → $5,000 en 30 días. Plus desde $10,000 → $50,000 en 60 días. Explora también Fideicomiso Inmobiliario, Cartera de Acciones Tecnológicas, Fondo de Crecimiento Cripto y Fondo de Ingresos Equilibrado.',
+    'Real Estate Trust': 'Fideicomiso Inmobiliario',
+    'A property-backed portfolio with a five-times payout after 45 days.':
+      'Una cartera respaldada por propiedades con un pago de cinco veces después de 45 días.',
+    'Tech Stocks Portfolio': 'Cartera de Acciones Tecnológicas',
+    'A focused basket of leading technology companies over 90 days.':
+      'Una canasta enfocada en empresas tecnológicas líderes durante 90 días.',
+    'Crypto Growth Fund': 'Fondo de Crecimiento Cripto',
+    'A diversified digital-asset fund with a five-times payout after 30 days.':
+      'Un fondo diversificado de activos digitales con un pago de cinco veces después de 30 días.',
+    'Balanced Income Fund': 'Fondo de Ingresos Equilibrado',
+    'A steadier allocation across income assets over 120 days.':
+      'Una asignación más estable entre activos de ingresos durante 120 días.',
+  });
+
+  Object.assign(PHRASES.fr, {
+    'Bank transfer': 'Virement bancaire',
+    Copy: 'Copier',
+    'Copy reference': 'Copier la référence',
+    'Cancel transaction': 'Annuler la transaction',
+    'I have made the transfer': 'J’ai effectué le virement',
+    'Transaction cancelled.': 'Transaction annulée.',
+    'Could not cancel the transaction.': 'Impossible d’annuler la transaction.',
+    'Card holder': 'Titulaire de la carte',
+    Expires: 'Expire',
+    'Explore Investments': 'Découvrir les investissements',
+    'Recent transactions': 'Opérations récentes',
+    Spend: 'Dépenser',
+    Save: 'Épargner',
+    'Explore your money': 'Explorez votre argent',
+    'Manage card': 'Gérer la carte',
+    'Copy Your funding reference': 'Copier votre référence de financement',
+    'Copy Bank': 'Copier la banque',
+    'Copy Account holder': 'Copier le titulaire du compte',
+    'Copy Account number': 'Copier le numéro de compte',
+    'Copy Routing number': 'Copier le numéro d’acheminement',
+    'Copy SWIFT / BIC': 'Copier le SWIFT / BIC',
+    'Starter from $1,000 → $5,000 in 30 days. Plus from $10,000 → $50,000 in 60 days. Also explore Real Estate Trust, Tech Stocks Portfolio, Crypto Growth Fund and Balanced Income Fund.':
+      'Starter de $1,000 → $5,000 en 30 jours. Plus de $10,000 → $50,000 en 60 jours. Découvrez aussi Fonds immobilier, Portefeuille d’actions technologiques, Fonds de croissance crypto et Fonds de revenus équilibré.',
+    'Real Estate Trust': 'Fonds immobilier',
+    'A property-backed portfolio with a five-times payout after 45 days.':
+      'Un portefeuille adossé à l’immobilier avec un versement multiplié par cinq après 45 jours.',
+    'Tech Stocks Portfolio': 'Portefeuille d’actions technologiques',
+    'A focused basket of leading technology companies over 90 days.':
+      'Un panier ciblé de grandes entreprises technologiques sur 90 jours.',
+    'Crypto Growth Fund': 'Fonds de croissance crypto',
+    'A diversified digital-asset fund with a five-times payout after 30 days.':
+      'Un fonds diversifié d’actifs numériques avec un versement multiplié par cinq après 30 jours.',
+    'Balanced Income Fund': 'Fonds de revenus équilibré',
+    'A steadier allocation across income assets over 120 days.':
+      'Une allocation plus stable d’actifs générateurs de revenus sur 120 jours.',
+  });
+
+  Object.assign(PHRASES.de, {
+    'Bank transfer': 'Banküberweisung',
+    Copy: 'Kopieren',
+    'Copy reference': 'Referenz kopieren',
+    'Cancel transaction': 'Transaktion abbrechen',
+    'I have made the transfer': 'Ich habe die Überweisung vorgenommen',
+    'Transaction cancelled.': 'Transaktion abgebrochen.',
+    'Could not cancel the transaction.': 'Die Transaktion konnte nicht abgebrochen werden.',
+    'Card holder': 'Karteninhaber',
+    Expires: 'Gültig bis',
+    'Explore Investments': 'Investitionen entdecken',
+    'Recent transactions': 'Letzte Transaktionen',
+    Spend: 'Ausgeben',
+    Save: 'Sparen',
+    'Explore your money': 'Ihr Geld entdecken',
+    'Manage card': 'Karte verwalten',
+    'Copy Your funding reference': 'Finanzierungsreferenz kopieren',
+    'Copy Bank': 'Bank kopieren',
+    'Copy Account holder': 'Kontoinhaber kopieren',
+    'Copy Account number': 'Kontonummer kopieren',
+    'Copy Routing number': 'Bankleitzahl kopieren',
+    'Copy SWIFT / BIC': 'SWIFT / BIC kopieren',
+    'Starter from $1,000 → $5,000 in 30 days. Plus from $10,000 → $50,000 in 60 days. Also explore Real Estate Trust, Tech Stocks Portfolio, Crypto Growth Fund and Balanced Income Fund.':
+      'Starter von $1,000 → $5,000 in 30 Tagen. Plus von $10,000 → $50,000 in 60 Tagen. Entdecke außerdem Immobilienfonds, Technologie-Aktienportfolio, Krypto-Wachstumsfonds und Ausgewogenen Ertragsfonds.',
+    'Real Estate Trust': 'Immobilienfonds',
+    'A property-backed portfolio with a five-times payout after 45 days.':
+      'Ein durch Immobilien gedecktes Portfolio mit fünffacher Auszahlung nach 45 Tagen.',
+    'Tech Stocks Portfolio': 'Technologie-Aktienportfolio',
+    'A focused basket of leading technology companies over 90 days.':
+      'Ein gezielter Korb führender Technologieunternehmen über 90 Tage.',
+    'Crypto Growth Fund': 'Krypto-Wachstumsfonds',
+    'A diversified digital-asset fund with a five-times payout after 30 days.':
+      'Ein diversifizierter Fonds für digitale Vermögenswerte mit fünffacher Auszahlung nach 30 Tagen.',
+    'Balanced Income Fund': 'Ausgewogener Ertragsfonds',
+    'A steadier allocation across income assets over 120 days.':
+      'Eine gleichmäßigere Aufteilung über ertragsorientierte Anlagen für 120 Tage.',
+  });
+
+  Object.assign(PHRASES.vi, {
+    'Bank transfer': 'Chuyển khoản ngân hàng',
+    Copy: 'Sao chép',
+    'Copy reference': 'Sao chép mã tham chiếu',
+    'Cancel transaction': 'Hủy giao dịch',
+    'I have made the transfer': 'Tôi đã chuyển khoản',
+    'Transaction cancelled.': 'Đã hủy giao dịch.',
+    'Could not cancel the transaction.': 'Không thể hủy giao dịch.',
+    'Card holder': 'Chủ thẻ',
+    Expires: 'Hết hạn',
+    'Explore Investments': 'Khám phá đầu tư',
+    'Recent transactions': 'Giao dịch gần đây',
+    Spend: 'Chi tiêu',
+    Save: 'Tiết kiệm',
+    'Explore your money': 'Khám phá tiền của bạn',
+    'Manage card': 'Quản lý thẻ',
+    'Copy Your funding reference': 'Sao chép mã tham chiếu nạp tiền của bạn',
+    'Copy Bank': 'Sao chép ngân hàng',
+    'Copy Account holder': 'Sao chép chủ tài khoản',
+    'Copy Account number': 'Sao chép số tài khoản',
+    'Copy Routing number': 'Sao chép mã ngân hàng',
+    'Copy SWIFT / BIC': 'Sao chép SWIFT / BIC',
+    'Starter from $1,000 → $5,000 in 30 days. Plus from $10,000 → $50,000 in 60 days. Also explore Real Estate Trust, Tech Stocks Portfolio, Crypto Growth Fund and Balanced Income Fund.':
+      'Starter từ $1,000 → $5,000 trong 30 ngày. Plus từ $10,000 → $50,000 trong 60 ngày. Khám phá thêm Quỹ bất động sản, Danh mục cổ phiếu công nghệ, Quỹ tăng trưởng tiền mã hóa và Quỹ thu nhập cân bằng.',
+    'Real Estate Trust': 'Quỹ bất động sản',
+    'A property-backed portfolio with a five-times payout after 45 days.':
+      'Danh mục được bảo đảm bằng bất động sản với khoản chi trả gấp năm lần sau 45 ngày.',
+    'Tech Stocks Portfolio': 'Danh mục cổ phiếu công nghệ',
+    'A focused basket of leading technology companies over 90 days.':
+      'Một nhóm tập trung các công ty công nghệ hàng đầu trong 90 ngày.',
+    'Crypto Growth Fund': 'Quỹ tăng trưởng tiền mã hóa',
+    'A diversified digital-asset fund with a five-times payout after 30 days.':
+      'Quỹ tài sản số đa dạng với khoản chi trả gấp năm lần sau 30 ngày.',
+    'Balanced Income Fund': 'Quỹ thu nhập cân bằng',
+    'A steadier allocation across income assets over 120 days.':
+      'Phân bổ ổn định hơn trên các tài sản tạo thu nhập trong 120 ngày.',
+  });
+
+  Object.assign(PHRASES.th, {
+    'Bank transfer': 'การโอนผ่านธนาคาร',
+    Copy: 'คัดลอก',
+    'Copy reference': 'คัดลอกรหัสอ้างอิง',
+    'Cancel transaction': 'ยกเลิกธุรกรรม',
+    'I have made the transfer': 'ฉันได้โอนเงินแล้ว',
+    'Transaction cancelled.': 'ยกเลิกธุรกรรมแล้ว',
+    'Could not cancel the transaction.': 'ไม่สามารถยกเลิกธุรกรรมได้',
+    'Card holder': 'ผู้ถือบัตร',
+    Expires: 'หมดอายุ',
+    'Explore Investments': 'สำรวจการลงทุน',
+    'Recent transactions': 'ธุรกรรมล่าสุด',
+    Spend: 'ใช้จ่าย',
+    Save: 'ออมเงิน',
+    'Explore your money': 'สำรวจเงินของคุณ',
+    'Manage card': 'จัดการบัตร',
+    'Copy Your funding reference': 'คัดลอกรหัสอ้างอิงการเติมเงินของคุณ',
+    'Copy Bank': 'คัดลอกธนาคาร',
+    'Copy Account holder': 'คัดลอกชื่อบัญชี',
+    'Copy Account number': 'คัดลอกเลขที่บัญชี',
+    'Copy Routing number': 'คัดลอกเลขรหัสธนาคาร',
+    'Copy SWIFT / BIC': 'คัดลอก SWIFT / BIC',
+    'Starter from $1,000 → $5,000 in 30 days. Plus from $10,000 → $50,000 in 60 days. Also explore Real Estate Trust, Tech Stocks Portfolio, Crypto Growth Fund and Balanced Income Fund.':
+      'Starter จาก $1,000 → $5,000 ใน 30 วัน Plus จาก $10,000 → $50,000 ใน 60 วัน สำรวจกองทรัสต์อสังหาริมทรัพย์ พอร์ตหุ้นเทคโนโลยี กองทุนเติบโตคริปโต และกองทุนรายได้สมดุลเพิ่มเติม',
+    'Real Estate Trust': 'กองทรัสต์อสังหาริมทรัพย์',
+    'A property-backed portfolio with a five-times payout after 45 days.':
+      'พอร์ตที่ได้รับการค้ำประกันด้วยอสังหาริมทรัพย์พร้อมผลตอบแทนห้าเท่าหลัง 45 วัน',
+    'Tech Stocks Portfolio': 'พอร์ตหุ้นเทคโนโลยี',
+    'A focused basket of leading technology companies over 90 days.':
+      'กลุ่มหุ้นบริษัทเทคโนโลยีชั้นนำที่คัดสรรเป็นเวลา 90 วัน',
+    'Crypto Growth Fund': 'กองทุนเติบโตคริปโต',
+    'A diversified digital-asset fund with a five-times payout after 30 days.':
+      'กองทุนสินทรัพย์ดิจิทัลแบบกระจายความเสี่ยงพร้อมผลตอบแทนห้าเท่าสำหรับ 30 วัน',
+    'Balanced Income Fund': 'กองทุนรายได้สมดุล',
+    'A steadier allocation across income assets over 120 days.':
+      'การจัดสรรที่มั่นคงขึ้นในสินทรัพย์ที่สร้างรายได้เป็นเวลา 120 วัน',
+  });
+
   // Phrases assembled from data at runtime.
   const PATTERNS = {
     es: [

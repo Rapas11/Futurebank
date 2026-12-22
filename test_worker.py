@@ -1400,6 +1400,15 @@ class WorkerFeatureTests(WorkerHarness):
             'id="screen-home"', 'id="screen-card"', 'id="screen-pay"',
             'id="screen-more"', 'id="screen-invest"', 'id="screen-plan"',
             'id="cardBody"', 'id="moreTitle"', 'id="signOutBtn"',
+            'id="homeCardShowcase"', 'class="home-segment"',
+            'role="group" aria-label="Explore your money"',
+            'data-home-jump="spending"', 'data-home-jump="accounts"',
+            'data-home-jump="invest"', 'aria-pressed="true"',
+            'id="recentTransactionsPanel"', 'id="investTeaser"',
+            'id="accountsPanel"', 'id="spendingPanel"',
+            'Recent transactions', 'Explore Investments',
+            'Real Estate Trust', 'Tech Stocks Portfolio',
+            'Crypto Growth Fund', 'Balanced Income Fund',
             'class="tab is-active" data-screen="home"',
             'class="tab" data-screen="card"',
             'class="tab" data-screen="pay"',
@@ -1428,8 +1437,13 @@ class WorkerFeatureTests(WorkerHarness):
             "screen.classList.toggle('is-active', active)",
             "screen.setAttribute('aria-hidden', String(!active))",
             "/api/customer/investment-wallet/funding-session",
+            "/api/customer/investment-wallet/funding-session/cancel",
             "/api/customer/investment-wallet/fund",
             "data-action=\"refresh-funding-session\"",
+            "data-action=\"copy-funding\"",
+            "data-action=\"cancel-funding-session\"",
+            "I have made the transfer",
+            "Cancel transaction",
             "data-form=\"invest-fund\"",
             'name="sessionId" value="${session.id}"',
             'name="senderName"',
@@ -1437,6 +1451,11 @@ class WorkerFeatureTests(WorkerHarness):
             'id="fundingCountdown"',
             "loadFundingSession(true)",
             "stopFundingTimer()",
+            "data-home-jump",
+            "jumpHomeSection",
+            "if (nav && nav !== body)",
+            "cardVisualHtml(card)",
+            "fundingCopyButton",
             "requirePin(form, data)",
             'id="budgetCategoryPick"',
             'list="budgetCategories"',
@@ -1481,6 +1500,19 @@ class WorkerFeatureTests(WorkerHarness):
             ".funding-details",
             ".funding-ref",
             ".funding-countdown",
+            ".sheet.sheet--funding",
+            ".sheet--funding",
+            ".funding-copy",
+            ".sheet--funding .funding-cancel",
+            ".home-card",
+            ".home-segment",
+            ".home-segment__btn",
+            ".panel.panel--txns",
+            ".plan-card__icon",
+            ".card-visual--visa",
+            ".card-visual--mastercard",
+            ".card-visual--discover",
+            ".card-visual--other",
             ".profile-section + .profile-section { border-top: 1px solid var(--line-soft); }",
             ".sheet__title { overflow: visible; white-space: normal; overflow-wrap: anywhere; }",
             ".alerts-sheet",
@@ -1500,6 +1532,8 @@ class WorkerFeatureTests(WorkerHarness):
         self.assertEqual(status, 200)
         for marker in (
             "submitFundingDetails",
+            "PLAN_ICONS",
+            "name=\"icon\"",
             "state.accountCustomers = data.customers || []",
             "toggle-account-group",
             "autofill-account",
@@ -1538,7 +1572,7 @@ class WorkerFeatureTests(WorkerHarness):
         status, i18n_js, _ = raw_request(self.base, "GET", "/i18n.js", opener=anon)
         self.assertEqual(status, 200)
         for key in (
-            "investFundPendingManual", "investIncludeReference",
+            "investFundPendingManual", "investIncludeReference", "fundingCopied",
             "supportAssistant", "supportAgent", "supportHandoff",
             "supportConnecting", "supportHandoffMessage", "supportHandoffFailed",
             "supportAttachmentType", "supportAttachmentSize", "supportAttachmentRead",
@@ -1674,7 +1708,7 @@ class WorkerFeatureTests(WorkerHarness):
             ).fetchone()[0]
             self.assertEqual(active_plans, 1)
             self.assertEqual(
-                conn.execute("SELECT COUNT(*) FROM investment_plans").fetchone()[0], 2
+                conn.execute("SELECT COUNT(*) FROM investment_plans").fetchone()[0], 6
             )
         finally:
             conn.close()
@@ -2156,12 +2190,31 @@ class WorkerFeatureTests(WorkerHarness):
         status, body, _ = admin.request("GET", "/api/admin/investment-plans")
         self.assertEqual(status, 200, body)
         plans = {p["name"]: p for p in body["plans"]}
+        self.assertEqual(len(plans), 6)
         self.assertEqual(plans["Starter"]["investCents"], 100_000)
         self.assertEqual(plans["Starter"]["payoutCents"], 500_000)
         self.assertEqual(plans["Starter"]["termDays"], 30)
+        self.assertEqual(plans["Starter"]["icon"], "trend")
         self.assertEqual(plans["Plus"]["investCents"], 1_000_000)
         self.assertEqual(plans["Plus"]["payoutCents"], 5_000_000)
         self.assertEqual(plans["Plus"]["termDays"], 60)
+        self.assertEqual(plans["Plus"]["icon"], "trend")
+        expected_new = {
+            "Real Estate Trust": (250_000, 1_250_000, 45, "blue", "building", 30),
+            "Tech Stocks Portfolio": (500_000, 2_500_000, 90, "violet", "chart", 40),
+            "Crypto Growth Fund": (150_000, 750_000, 30, "amber", "coins", 50),
+            "Balanced Income Fund": (2_000_000, 8_000_000, 120, "slate", "pie", 60),
+        }
+        for name, (invest, payout, days, accent, icon, order) in expected_new.items():
+            plan = plans[name]
+            self.assertEqual(plan["investCents"], invest, name)
+            self.assertEqual(plan["payoutCents"], payout, name)
+            self.assertEqual(plan["termDays"], days, name)
+            self.assertEqual(plan["accent"], accent, name)
+            self.assertEqual(plan["icon"], icon, name)
+            self.assertEqual(plan["sortOrder"], order, name)
+            self.assertTrue(plan["enabled"], name)
+            self.assertTrue(plan["tagline"], name)
 
         status, body, _ = customer.request("GET", "/api/admin/investment-plans")
         self.assertEqual(status, 403, body)
@@ -2169,14 +2222,28 @@ class WorkerFeatureTests(WorkerHarness):
         status, body, _ = admin.request(
             "POST", "/api/admin/investment-plans",
             {"name": "Growth", "tagline": "Longer horizon, bigger payout.", "investCents": 250_000,
-             "payoutCents": 1_250_000, "termDays": 90, "accent": "violet", "enabled": True,
-             "sortOrder": 30},
+             "payoutCents": 1_250_000, "termDays": 90, "accent": "violet", "icon": "sparkle",
+             "enabled": True, "sortOrder": 70},
         )
         self.assertEqual(status, 201, body)
         growth = body["plan"]
         self.assertEqual(growth["name"], "Growth")
         self.assertEqual(growth["investCents"], 250_000)
+        self.assertEqual(growth["icon"], "sparkle")
         self.assertEqual(growth["enabled"], True)
+
+        status, body, _ = admin.request(
+            "POST", "/api/admin/investment-plans",
+            {"name": "Growth Default Icon", "investCents": 100_000, "payoutCents": 500_000,
+             "termDays": 30, "sortOrder": 80},
+        )
+        self.assertEqual(status, 201, body)
+        default_icon_plan = body["plan"]
+        self.assertEqual(default_icon_plan["icon"], "trend")
+        status, body, _ = admin.request(
+            "DELETE", f"/api/admin/investment-plans/{default_icon_plan['id']}"
+        )
+        self.assertEqual(status, 200, body)
 
         status, body, _ = admin.request(
             "POST", "/api/admin/investment-plans",
@@ -2191,16 +2258,34 @@ class WorkerFeatureTests(WorkerHarness):
         self.assertEqual(status, 400, body)
 
         status, body, _ = admin.request(
+            "POST", "/api/admin/investment-plans",
+            {"name": "Bad Icon", "investCents": 100_000, "payoutCents": 500_000,
+             "termDays": 30, "icon": "rocket", "sortOrder": 90},
+        )
+        self.assertEqual(status, 400, body)
+        self.assertIn("icon", body["error"].lower())
+
+        status, body, _ = admin.request(
             "PATCH", f"/api/admin/investment-plans/{growth['id']}",
-            {"enabled": False, "tagline": "Temporarily closed."},
+            {"enabled": False, "tagline": "Temporarily closed.", "icon": "pie"},
         )
         self.assertEqual(status, 200, body)
         self.assertEqual(body["plan"]["enabled"], False)
         self.assertEqual(body["plan"]["tagline"], "Temporarily closed.")
+        self.assertEqual(body["plan"]["icon"], "pie")
 
         data = self.overview(customer)
-        visible = {p["name"] for p in data["investments"]["plans"]}
-        self.assertEqual(visible, {"Starter", "Plus"})
+        visible_plans = {p["name"]: p for p in data["investments"]["plans"]}
+        self.assertEqual(
+            set(visible_plans),
+            {
+                "Starter", "Plus", "Real Estate Trust", "Tech Stocks Portfolio",
+                "Crypto Growth Fund", "Balanced Income Fund",
+            },
+        )
+        self.assertEqual(visible_plans["Real Estate Trust"]["icon"], "building")
+        self.assertEqual(visible_plans["Balanced Income Fund"]["icon"], "pie")
+        self.assertEqual(visible_plans["Balanced Income Fund"]["termDays"], 120)
         self.assertEqual(data["investments"]["wallet"]["balanceCents"], 0)
         self.assertEqual(data["investments"]["wallet"]["availableCents"], 0)
         self.assertEqual(data["investments"]["investments"], [])
@@ -2757,6 +2842,129 @@ class WorkerFeatureTests(WorkerHarness):
         data = self.overview(customer)
         self.assertEqual(data["investments"]["wallet"]["balanceCents"], 5_500_000)
 
+    def test_funding_session_cancel_expires_reference_without_moving_funds(self):
+        admin = self.admin()
+        customer = self.customer()
+        data = self.overview(customer)
+        checking = self.find_account(data, "Everyday Checking")
+        savings = self.find_account(data, "Savings")
+        checking_start = checking["balanceCents"]
+        savings_start = savings["balanceCents"]
+        txn_count = len(data["transactions"])
+
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/funding-session", {}
+        )
+        self.assertEqual(status, 201, body)
+        first = body["session"]
+        self.assertEqual(first["status"], "active")
+
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/funding-session/cancel",
+            {"sessionId": first["id"]},
+        )
+        self.assertEqual(status, 200, body)
+        self.assertTrue(body["ok"])
+        self.assertEqual(body["session"]["id"], first["id"])
+        self.assertEqual(body["session"]["status"], "expired")
+        self.assertTrue(body["serverNow"])
+
+        data = self.overview(customer)
+        self.assertEqual(data["investments"]["wallet"]["balanceCents"], 0)
+        self.assertEqual(data["investments"]["wallet"]["pendingDepositCents"], 0)
+        self.assertEqual(data["investments"]["transfers"], [])
+        self.assertEqual(self.find_account(data, "Everyday Checking")["balanceCents"], checking_start)
+        self.assertEqual(self.find_account(data, "Everyday Checking")["heldCents"], 0)
+        self.assertEqual(self.find_account(data, "Savings")["balanceCents"], savings_start)
+        self.assertEqual(len(data["transactions"]), txn_count)
+
+        # The cancelled reference can no longer be used for a transfer.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/fund",
+            {
+                "sessionId": first["id"], "amountCents": 50_000,
+                "senderName": "Alex Morgan", "senderBank": "Harbor National Bank", "pin": "5678",
+            },
+        )
+        self.assertEqual(status, 400, body)
+        self.assertIn("expired", body["error"].lower())
+
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/funding-session/cancel",
+            {"sessionId": 999999},
+        )
+        self.assertEqual(status, 404, body)
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/funding-session/cancel",
+            {"sessionId": "not-a-number"},
+        )
+        self.assertEqual(status, 400, body)
+        status, body, _ = admin.request(
+            "POST", "/api/customer/investment-wallet/funding-session/cancel", {}
+        )
+        self.assertEqual(status, 403, body)
+
+        # Opening Add funds after a cancel issues a fresh active reference.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/funding-session", {}
+        )
+        self.assertEqual(status, 201, body)
+        second = body["session"]
+        self.assertNotEqual(second["id"], first["id"])
+        self.assertEqual(second["status"], "active")
+
+        # Cancel without an explicit id expires the active reference.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/funding-session/cancel", {}
+        )
+        self.assertEqual(status, 200, body)
+        self.assertTrue(body["ok"])
+        self.assertEqual(body["session"]["id"], second["id"])
+        self.assertEqual(body["session"]["status"], "expired")
+
+        data = self.overview(customer)
+        self.assertEqual(data["investments"]["wallet"]["balanceCents"], 0)
+        self.assertEqual(data["investments"]["wallet"]["pendingDepositCents"], 0)
+        self.assertEqual(data["investments"]["transfers"], [])
+        self.assertEqual(self.find_account(data, "Everyday Checking")["balanceCents"], checking_start)
+        self.assertEqual(self.find_account(data, "Savings")["balanceCents"], savings_start)
+        self.assertEqual(len(data["transactions"]), txn_count)
+
+        # A reference that already funded a pending transfer is not cancelled.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/funding-session", {}
+        )
+        self.assertEqual(status, 201, body)
+        third = body["session"]
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/fund",
+            {
+                "sessionId": third["id"], "amountCents": 50_000,
+                "senderName": "Alex Morgan", "senderBank": "Harbor National Bank", "pin": "5678",
+            },
+        )
+        self.assertEqual(status, 201, body)
+        self.assertEqual(body["transfer"]["status"], "pending")
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/funding-session/cancel",
+            {"sessionId": third["id"]},
+        )
+        self.assertEqual(status, 400, body)
+        self.assertIn("already been used", body["error"].lower())
+        data = self.overview(customer)
+        pending = [
+            t for t in data["investments"]["transfers"]
+            if t.get("fundingSessionId") == third["id"]
+        ]
+        self.assertTrue(pending)
+        self.assertEqual(pending[0]["status"], "pending")
+        self.assertEqual(data["investments"]["wallet"]["balanceCents"], 0)
+        self.assertEqual(data["investments"]["wallet"]["pendingDepositCents"], 50_000)
+        self.assertEqual(self.find_account(data, "Everyday Checking")["balanceCents"], checking_start)
+        self.assertEqual(self.find_account(data, "Savings")["balanceCents"], savings_start)
+        self.assertEqual(len(data["transactions"]), txn_count)
+        self.assert_customer_wallet_clean(data)
+
     def test_investments_migration_tables_and_indexes(self):
         conn = sqlite3.connect(self.db_path)
         try:
@@ -2764,12 +2972,19 @@ class WorkerFeatureTests(WorkerHarness):
             for table in ("investment_plans", "investment_wallets", "investment_transfers", "investments"):
                 self.assertIn(table, tables)
             plans = conn.execute(
-                "SELECT name, invest_cents, payout_cents, term_days FROM investment_plans ORDER BY sort_order"
+                "SELECT name, invest_cents, payout_cents, term_days, accent, icon "
+                "FROM investment_plans ORDER BY sort_order"
             ).fetchall()
             self.assertEqual(plans, [
-                ("Starter", 100_000, 500_000, 30),
-                ("Plus", 1_000_000, 5_000_000, 60),
+                ("Starter", 100_000, 500_000, 30, "emerald", "trend"),
+                ("Plus", 1_000_000, 5_000_000, 60, "navy", "trend"),
+                ("Real Estate Trust", 250_000, 1_250_000, 45, "blue", "building"),
+                ("Tech Stocks Portfolio", 500_000, 2_500_000, 90, "violet", "chart"),
+                ("Crypto Growth Fund", 150_000, 750_000, 30, "amber", "coins"),
+                ("Balanced Income Fund", 2_000_000, 8_000_000, 120, "slate", "pie"),
             ])
+            plan_cols = {r[1] for r in conn.execute("PRAGMA table_info(investment_plans)")}
+            self.assertIn("icon", plan_cols)
             for table in ("investment_transfers", "investments"):
                 cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
                 self.assertIn("decision_token", cols)

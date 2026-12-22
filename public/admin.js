@@ -1770,6 +1770,15 @@
     { value: 'slate', label: 'Slate' },
   ];
 
+  const PLAN_ICONS = [
+    { value: 'trend', label: 'Trend' },
+    { value: 'building', label: 'Building' },
+    { value: 'chart', label: 'Chart' },
+    { value: 'coins', label: 'Coins' },
+    { value: 'pie', label: 'Pie' },
+    { value: 'sparkle', label: 'Sparkle' },
+  ];
+
   function investmentPill(status) {
     if (status === 'active' || status === 'matured' || status === 'completed') return 'active';
     if (status === 'declined' || status === 'cancelled') return 'suspended';
@@ -2102,7 +2111,7 @@
     els.investmentPlanList.innerHTML = `
       <table class="data">
         <thead>
-          <tr><th>Plan</th><th>Invest</th><th>Payout</th><th>Return</th><th>Term</th><th>Accent</th><th>Order</th><th>Status</th><th>Actions</th></tr>
+          <tr><th>Plan</th><th>Invest</th><th>Payout</th><th>Return</th><th>Term</th><th>Accent</th><th>Icon</th><th>Order</th><th>Status</th><th>Actions</th></tr>
         </thead>
         <tbody>
           ${rows.map((plan) => {
@@ -2124,6 +2133,7 @@
                 <td>${esc(multiple)}</td>
                 <td>${esc(String(plan.termDays))} days</td>
                 <td><span class="pill pill--topic">${esc(plan.accent)}</span></td>
+                <td><span class="pill pill--topic">${esc(plan.icon || 'trend')}</span></td>
                 <td>${esc(String(plan.sortOrder))}</td>
                 <td><span class="pill pill--${plan.enabled ? 'active' : 'suspended'}">${plan.enabled ? 'Enabled' : 'Disabled'}</span></td>
                 <td>
@@ -2144,6 +2154,9 @@
     const editing = Boolean(p.id);
     const accentOptions = PLAN_ACCENTS.map((accent) => (
       `<option value="${accent.value}"${(p.accent || 'emerald') === accent.value ? ' selected' : ''}>${esc(accent.label)}</option>`
+    )).join('');
+    const iconOptions = PLAN_ICONS.map((icon) => (
+      `<option value="${icon.value}"${(p.icon || 'trend') === icon.value ? ' selected' : ''}>${esc(icon.label)}</option>`
     )).join('');
     openModal({
       kicker: editing ? 'Edit investment plan' : 'New investment plan',
@@ -2190,6 +2203,10 @@
               <span>Accent</span>
               <select name="accent">${accentOptions}</select>
             </label>
+            <label class="field">
+              <span>Icon</span>
+              <select name="icon">${iconOptions}</select>
+            </label>
             <label class="check-field" style="align-self:end">
               <input name="enabled" type="checkbox" ${!editing || p.enabled ? 'checked' : ''}>
               <span>Visible to customers</span>
@@ -2225,6 +2242,7 @@
       return formError('Enter a sort order from 0 to 100000.');
     }
     const accent = PLAN_ACCENTS.some((item) => item.value === data.accent) ? data.accent : 'emerald';
+    const icon = PLAN_ICONS.some((item) => item.value === data.icon) ? data.icon : 'trend';
     const enabled = form.querySelector('[name="enabled"]').checked;
     const planId = form.dataset.planId || data.id || '';
     const button = form.querySelector('[type="submit"]');
@@ -2237,6 +2255,7 @@
         payoutCents,
         termDays,
         accent,
+        icon,
         enabled,
         sortOrder,
       };

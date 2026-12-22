@@ -120,6 +120,7 @@ import {
   customerInvestmentCancel,
   customerInvestmentCreate,
   customerInvestmentFundingSession,
+  customerInvestmentFundingSessionCancel,
   customerInvestmentFund,
   customerInvestmentTransferCancel,
   customerInvestmentWithdraw,
@@ -157,6 +158,10 @@ export async function handleApi(c) {
   if (path === "/api/customer/investment-wallet/funding-session") {
     requireMethod(method, "POST");
     return customerInvestmentFundingSession(c);
+  }
+  if (path === "/api/customer/investment-wallet/funding-session/cancel") {
+    requireMethod(method, "POST");
+    return customerInvestmentFundingSessionCancel(c);
   }
   if (path === "/api/customer/investment-wallet/fund") {
     requireMethod(method, "POST");

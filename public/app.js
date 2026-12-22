@@ -58,6 +58,7 @@
   const totalBalanceEl = document.getElementById('totalBalance');
   const availableBalanceEl = document.getElementById('availableBalance');
   const acctStripEl = document.getElementById('acctStrip');
+  const homeCardShowcaseEl = document.getElementById('homeCardShowcase');
   const accountsRowsEl = document.getElementById('accountsRows');
   const activityListEl = document.getElementById('activityList');
 
@@ -180,6 +181,34 @@
   }[brand] || 'Card');
 
   const CARD_BRANDS = ['visa', 'mastercard', 'amex', 'discover', 'other'];
+
+  function cardVisualHtml(card) {
+    const rawBrand = String((card && card.cardBrand) || 'other').toLowerCase();
+    const brand = CARD_BRANDS.includes(rawBrand) ? rawBrand : 'other';
+    const cardClass = brand === 'amex'
+      ? 'card-visual card-visual--amex card-visual--amex-blue'
+      : `card-visual card-visual--${esc(brand)}`;
+    const wordmark = brand === 'amex' ? 'AMEX' : cardBrandLabel(brand);
+    const last4 = String((card && card.last4) || '').replace(/\D/g, '').slice(-4) || '••••';
+    const holder = (card && card.cardholderName) || (state.user && state.user.name) || 'Futurebank Customer';
+    return `
+      <div class="${cardClass}">
+        <div class="card-visual__top">
+          <span class="card-visual__brand">${esc(cardBrandLabel(brand))}</span>
+          <span class="card-visual__mark" aria-hidden="true"><svg class="icon"><use href="#i-mark"/></svg></span>
+        </div>
+        <div class="card-visual__mid">
+          <span class="card-visual__chip" aria-hidden="true"></span>
+          <span class="card-visual__waves" aria-hidden="true"><svg class="icon"><use href="#i-wifi"/></svg></span>
+        </div>
+        <span class="card-visual__num">•••• •••• •••• ${esc(last4)}</span>
+        <div class="card-visual__bottom">
+          <span class="card-visual__label"><span>Card holder</span><strong class="card-visual__holder" data-i18n-skip>${esc(holder)}</strong></span>
+          <span class="card-visual__label card-visual__label--exp"><span>Expires</span><strong class="card-visual__exp">${esc((card && card.cardExpiry) || '—')}</strong></span>
+          <span class="card-visual__wordmark">${esc(wordmark)}</span>
+        </div>
+      </div>`;
+  }
 
   const palette = [
     ['#fdf0e3', '#a9611a'],
@@ -825,6 +854,20 @@
     const card = state.accounts.find((a) => a.type === 'card');
     const cardBody = document.getElementById('cardBody');
     const cardStatus = document.getElementById('cardStatus');
+    if (homeCardShowcaseEl) {
+      if (card) {
+        homeCardShowcaseEl.hidden = false;
+        homeCardShowcaseEl.innerHTML = `
+          ${cardVisualHtml(card)}
+          <div class="home-card__foot">
+            <span class="home-card__meta" data-i18n-skip>${esc(card.name)}${card.meta ? ' · ' + esc(card.meta) : ''}</span>
+            <button class="link" type="button" data-screen="card">Manage card</button>
+          </div>`;
+      } else {
+        homeCardShowcaseEl.hidden = true;
+        homeCardShowcaseEl.innerHTML = '';
+      }
+    }
     if (cardBody) {
       const request = state.cardRequest;
       if (!card) {
@@ -845,18 +888,8 @@
         const limit = Number(card.creditLimitCents || 0);
         const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
         if (cardStatus) cardStatus.textContent = card.status === 'frozen' ? 'Locked' : 'Active';
-        const brand = card.cardBrand || 'other';
-        const cardClass = brand === 'amex'
-          ? 'card-visual card-visual--amex card-visual--amex-blue'
-          : `card-visual card-visual--${esc(brand)}`;
         cardBody.innerHTML = `
-          <div class="${cardClass}">
-            <span class="card-visual__brand">${esc(cardBrandLabel(brand))}</span>
-            <span class="card-visual__wordmark">${brand === 'amex' ? 'AMEX' : esc(cardBrandLabel(brand))}</span>
-            <span class="card-visual__num">•••• •••• •••• ${esc(card.last4)}</span>
-            <span class="card-visual__holder" data-i18n-skip>${esc(card.cardholderName || state.user.name)}</span>
-            <span class="card-visual__exp">${esc(card.cardExpiry || '—')}</span>
-          </div>
+          ${cardVisualHtml(card)}
           <p class="offer__desc" data-i18n-skip>${esc(card.name)}${card.meta ? ' · ' + esc(card.meta) : ''}</p>
           ${limit
             ? `<div class="meter meter--lg"><span style="width:${pct}%"></span></div>
@@ -930,10 +963,13 @@
           const accent = ['emerald', 'navy', 'blue', 'violet', 'amber', 'slate'].includes(plan.accent)
             ? plan.accent
             : 'emerald';
-          const ratio = Number(plan.payoutCents || 0) / Math.max(1, Number(plan.investCents || 0));
+          const planIcon = ['trend', 'building', 'chart', 'coins', 'pie', 'sparkle'].includes(plan.icon)
+            ? plan.icon
+            : 'trend';
           return `
             <article class="plan-card plan-card--${accent}">
               <div class="plan-card__top">
+                <span class="plan-card__icon" aria-hidden="true"><svg class="icon"><use href="#i-${planIcon}"/></svg></span>
                 <span class="plan-card__name">${esc(plan.name)}</span>
                 <span class="plan-card__mult">${esc(investMultiple(plan))}</span>
               </div>
@@ -1121,6 +1157,7 @@
 
   function openSheetContent(conf) {
     lastFocus = document.activeElement;
+    sheet.classList.toggle('sheet--funding', Boolean(activeSheet && activeSheet.key === 'invest-fund'));
     sheetKicker.textContent = conf.kicker || '';
     sheetTitle.removeAttribute('data-i18n-skip');
     sheetTitle.textContent = conf.title || '';
@@ -1138,7 +1175,7 @@
   function closeSheet() {
     stopFundingTimer();
     if (!sheet.classList.contains('is-open')) return;
-    sheet.classList.remove('is-open');
+    sheet.classList.remove('is-open', 'sheet--funding');
     scrim.classList.remove('is-open');
     sheet.setAttribute('aria-hidden', 'true');
     body.classList.remove('sheet-open');
@@ -1208,6 +1245,7 @@
   }
 
   function showSuccess(title, text) {
+    sheet.classList.remove('sheet--funding');
     sheetBody.innerHTML = `
       <div class="success">
         <div class="success__ic" aria-hidden="true"><svg class="icon"><use href="#i-check"/></svg></div>
@@ -1314,6 +1352,11 @@
     fundingTimer = window.setInterval(renderFundingCountdown, 1000);
   }
 
+  function fundingCopyButton(value, label, text) {
+    if (!value) return '';
+    return `<button class="funding-copy" type="button" data-action="copy-funding" data-value="${esc(value)}" data-label="${esc(label)}" aria-label="Copy ${esc(label)}">${esc(text || 'Copy')}</button>`;
+  }
+
   function fundingDetailsHtml(details) {
     const rows = [
       ['Bank', details.bankName],
@@ -1324,15 +1367,12 @@
     if (details.swiftCode) rows.push(['SWIFT / BIC', details.swiftCode]);
     return `
       <div class="funding-details">
-        <div class="funding-details__head">
-          <span class="funding-details__ic" aria-hidden="true"><svg class="icon"><use href="#i-bank"/></svg></span>
-          <div>
-            <strong>Send a bank transfer</strong>
-            <span>Use these details for your investment wallet deposit.</span>
-          </div>
-        </div>
         <dl class="funding-facts">
-          ${rows.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd data-i18n-skip>${esc(value || '—')}</dd></div>`).join('')}
+          ${rows.map(([label, value]) => `
+            <div class="funding-fact">
+              <dt>${esc(label)}</dt>
+              <dd><span data-i18n-skip>${esc(value || '—')}</span>${fundingCopyButton(value, label, 'Copy')}</dd>
+            </div>`).join('')}
         </dl>
         ${details.instructions ? `<p class="funding-instructions" data-i18n-skip>${esc(details.instructions)}</p>` : ''}
       </div>`;
@@ -1347,11 +1387,32 @@
     }
     const wallet = state.investments.wallet || {};
     const session = funding.session;
-    sheetKicker.textContent = 'Investment wallet';
+    sheet.classList.add('sheet--funding');
+    sheetKicker.textContent = 'Bank transfer';
     sheetTitle.textContent = 'Add funds';
     sheetBody.innerHTML = `
       <div class="funding-sheet">
-        <div class="sheet-summary">
+        <div class="funding-hero">
+          <span class="funding-details__ic" aria-hidden="true"><svg class="icon"><use href="#i-bank"/></svg></span>
+          <div>
+            <span class="funding-hero__eyebrow">Bank transfer</span>
+            <h3>Send a bank transfer</h3>
+            <p>Use these details for your investment wallet deposit.</p>
+          </div>
+        </div>
+        <div class="funding-ref">
+          <div class="funding-ref__main">
+            <span>Your funding reference</span>
+            <strong data-i18n-skip>${esc(session.reference)}</strong>
+            ${fundingCopyButton(session.reference, 'Your funding reference', 'Copy reference')}
+          </div>
+          <div class="funding-ref__timer">
+            <span>Expires in</span>
+            <strong id="fundingCountdown" class="funding-countdown" aria-live="off">10:00</strong>
+          </div>
+        </div>
+        ${fundingDetailsHtml(funding.details)}
+        <div class="sheet-summary funding-wallet">
           <div>
             <span>Wallet balance</span>
             <strong class="amount">${usd(wallet.balanceCents)}</strong>
@@ -1359,17 +1420,6 @@
           <div>
             <span>Available to invest</span>
             <strong class="amount">${usd(wallet.availableCents)}</strong>
-          </div>
-        </div>
-        ${fundingDetailsHtml(funding.details)}
-        <div class="funding-ref">
-          <div class="funding-ref__main">
-            <span>Your funding reference</span>
-            <strong data-i18n-skip>${esc(session.reference)}</strong>
-          </div>
-          <div class="funding-ref__timer">
-            <span>Expires in</span>
-            <strong id="fundingCountdown" class="funding-countdown" aria-live="off">10:00</strong>
           </div>
         </div>
         <button class="btn btn--ghost btn--wide funding-refresh" type="button" data-action="refresh-funding-session">
@@ -1400,8 +1450,11 @@
           )}</p>
           ${pinField()}
           <p class="form-error" role="alert" hidden></p>
-          <button class="btn btn--primary btn--wide" type="submit">Submit transfer details</button>
+          <button class="btn btn--primary btn--wide" type="submit">I have made the transfer</button>
         </form>
+        <button class="btn btn--ghost btn--wide funding-cancel" type="button" data-action="cancel-funding-session">
+          Cancel transaction
+        </button>
       </div>`;
     sheetBody.scrollTop = 0;
     renderFundingCountdown();
@@ -4050,6 +4103,50 @@
     }
   }
 
+  async function copyFundingValue(value, label) {
+    const text = String(value || '').trim();
+    if (!text) return;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const box = document.createElement('textarea');
+        box.value = text;
+        box.setAttribute('readonly', '');
+        box.style.position = 'fixed';
+        box.style.opacity = '0';
+        document.body.appendChild(box);
+        box.select();
+        document.execCommand('copy');
+        document.body.removeChild(box);
+      }
+      const localizedLabel = i18nTranslate(label);
+      toast(i18nText('fundingCopied', { label: localizedLabel }, `${label} copied.`));
+    } catch (err) {
+      toast(`${label}: ${text}`);
+    }
+  }
+
+  function jumpHomeSection(button) {
+    const key = button.dataset.homeJump;
+    document.querySelectorAll('[data-home-jump]').forEach((btn) => {
+      const on = btn === button;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+    const targetId = { spending: 'spendingPanel', accounts: 'accountsPanel', invest: 'investTeaser' }[key];
+    const target = targetId ? document.getElementById(targetId) : null;
+    if (!target) return;
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (typeof target.scrollIntoView === 'function') {
+      target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+    }
+    target.classList.remove('is-highlighted');
+    void target.offsetWidth;
+    target.classList.add('is-highlighted');
+    window.setTimeout(() => target.classList.remove('is-highlighted'), 1800);
+  }
+
   async function signOut() {
     const button = document.getElementById('signOutBtn');
     if (button) button.disabled = true;
@@ -4079,6 +4176,29 @@
       btn.disabled = true;
       btn.textContent = 'Refreshing…';
       await loadFundingSession(true);
+      return;
+    }
+    if (kind === 'copy-funding') {
+      await copyFundingValue(action.dataset.value, action.dataset.label || 'Details');
+      return;
+    }
+    if (kind === 'cancel-funding-session') {
+      if (action.disabled) return;
+      action.disabled = true;
+      const session = state.funding.session;
+      try {
+        await api('/api/customer/investment-wallet/funding-session/cancel', {
+          method: 'POST',
+          body: session && session.id ? { sessionId: session.id } : {},
+        });
+        stopFundingTimer();
+        if (state.funding.session) state.funding.session = { ...state.funding.session, status: 'expired' };
+        closeSheet();
+        toast('Transaction cancelled.');
+      } catch (err) {
+        action.disabled = false;
+        toast(err.message || 'Could not cancel the transaction.');
+      }
       return;
     }
     if (kind === 'edit-budget') {
@@ -4259,9 +4379,15 @@
 
   document.addEventListener('click', (event) => {
     const nav = event.target.closest('[data-screen]');
-    if (nav) {
+    if (nav && nav !== body) {
       event.preventDefault();
       showScreen(nav.dataset.screen);
+      return;
+    }
+
+    const jump = event.target.closest('[data-home-jump]');
+    if (jump) {
+      jumpHomeSection(jump);
       return;
     }
 

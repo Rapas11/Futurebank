@@ -20,6 +20,7 @@ import {
 import { checkPin } from "./guards.js";
 
 const PLAN_ACCENTS = ["emerald", "navy", "blue", "violet", "amber", "slate"];
+const PLAN_ICONS = ["trend", "building", "chart", "coins", "pie", "sparkle"];
 const FUNDING_SESSION_MINUTES = 10;
 const FUNDING_SESSION_MS = FUNDING_SESSION_MINUTES * 60_000;
 
@@ -44,6 +45,7 @@ export function investmentPlanJson(row) {
     payoutCents: row.payout_cents,
     termDays: row.term_days,
     accent: row.accent,
+    icon: row.icon || "trend",
     enabled: Boolean(row.enabled),
     sortOrder: row.sort_order,
     createdAt: row.created_at,
@@ -325,6 +327,58 @@ export async function customerInvestmentFundingSession(ctx) {
   return ctx.json(created ? 201 : 200, {
     session: fundingSessionJson(row),
     details: fundingDetailsJson(details),
+    serverNow: now,
+  });
+}
+
+export async function customerInvestmentFundingSessionCancel(ctx) {
+  const user = await ctx.requireUser("customer");
+  if (user.must_change_password) {
+    throw new ApiError(403, "Change your temporary password before moving money.");
+  }
+  const data = await ctx.readJson();
+  const db = ctx.db;
+  const now = isoNow();
+  if (data.sessionId !== undefined && data.sessionId !== null && data.sessionId !== "") {
+    const sessionId = cleanInt(data.sessionId, "Funding reference", 1);
+    const session = await first(
+      db,
+      "SELECT * FROM investment_funding_sessions WHERE id = ? AND user_id = ?",
+      [sessionId, user.id],
+    );
+    if (!session) throw new ApiError(404, "Funding reference not found. Open Add funds to get a new one.");
+    if (session.status === "used") {
+      throw new ApiError(400, "This funding reference has already been used.");
+    }
+    if (session.status === "active") {
+      await run(
+        db,
+        "UPDATE investment_funding_sessions SET status = 'expired' " +
+          "WHERE id = ? AND user_id = ? AND status = 'active'",
+        [sessionId, user.id],
+      );
+      await audit(
+        db, user.id, "cancelled investment funding reference", "investment_funding_session", sessionId,
+        session.reference,
+      );
+    }
+    const fresh = await first(db, "SELECT * FROM investment_funding_sessions WHERE id = ?", [sessionId]);
+    return ctx.json(200, { ok: true, session: fundingSessionJson(fresh), serverNow: now });
+  }
+  await run(
+    db,
+    "UPDATE investment_funding_sessions SET status = 'expired' " +
+      "WHERE user_id = ? AND status = 'active'",
+    [user.id],
+  );
+  const latest = await first(
+    db,
+    "SELECT * FROM investment_funding_sessions WHERE user_id = ? ORDER BY id DESC LIMIT 1",
+    [user.id],
+  );
+  return ctx.json(200, {
+    ok: true,
+    session: latest ? fundingSessionJson(latest) : null,
     serverNow: now,
   });
 }
@@ -625,13 +679,19 @@ function cleanPlanInput(data, existing = null) {
   ).toLowerCase();
   if (!PLAN_ACCENTS.includes(accentRaw)) throw new ApiError(400, "Choose a supported accent color.");
   const accent = accentRaw;
+  const iconRaw = cleanText(
+    "icon" in data ? data.icon : existing ? existing.icon : "trend",
+    "Icon", 20,
+  ).toLowerCase();
+  if (!PLAN_ICONS.includes(iconRaw)) throw new ApiError(400, "Choose a supported plan icon.");
+  const icon = iconRaw;
   const enabledRaw = "enabled" in data ? data.enabled : existing ? Boolean(existing.enabled) : true;
   if (typeof enabledRaw !== "boolean") throw new ApiError(400, "Enabled must be true or false.");
   const sortOrder = cleanInt(
     "sortOrder" in data ? data.sortOrder : existing ? existing.sort_order : 100,
     "Sort order", 0, 100000,
   );
-  return { name, tagline, investCents, payoutCents, termDays, accent, enabled: enabledRaw, sortOrder };
+  return { name, tagline, investCents, payoutCents, termDays, accent, icon, enabled: enabledRaw, sortOrder };
 }
 
 export async function adminInvestmentPlans(ctx) {
@@ -657,10 +717,10 @@ export async function adminInvestmentPlanCreate(ctx) {
     planId = await insertId(
       db,
       "INSERT INTO investment_plans (name, tagline, invest_cents, payout_cents, term_days, " +
-        "accent, enabled, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "accent, icon, enabled, sort_order, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
       [
         input.name, input.tagline, input.investCents, input.payoutCents, input.termDays,
-        input.accent, Number(input.enabled), input.sortOrder, now, now,
+        input.accent, input.icon, Number(input.enabled), input.sortOrder, now, now,
       ],
     );
   } catch (err) {
@@ -695,10 +755,10 @@ export async function adminInvestmentPlanUpdate(ctx, planId) {
     await run(
       db,
       "UPDATE investment_plans SET name = ?, tagline = ?, invest_cents = ?, payout_cents = ?, " +
-        "term_days = ?, accent = ?, enabled = ?, sort_order = ?, updated_at = ? WHERE id = ?",
+        "term_days = ?, accent = ?, icon = ?, enabled = ?, sort_order = ?, updated_at = ? WHERE id = ?",
       [
         input.name, input.tagline, input.investCents, input.payoutCents, input.termDays,
-        input.accent, Number(input.enabled), input.sortOrder, now, planId,
+        input.accent, input.icon, Number(input.enabled), input.sortOrder, now, planId,
       ],
     );
   } catch (err) {
