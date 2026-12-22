@@ -105,7 +105,7 @@ class ServerTests(unittest.TestCase):
             "POST",
             "/api/auth/register",
             {"name": "Alex Morgan", "email": "alex@futurebank.test", "phone": "+1 (555) 010-4821",
-             "password": "Demo2468"},
+             "password": "Secure2468"},
         )
         self.assertEqual(status, 201, body)
         self.alex_id = body["user"]["id"]
@@ -158,12 +158,12 @@ class ServerTests(unittest.TestCase):
 
     def customer(self):
         client = Client(self.base)
-        status, body, _ = client.login("alex@futurebank.test", "Demo2468")
+        status, body, _ = client.login("alex@futurebank.test", "Secure2468")
         self.assertEqual(status, 200, body)
         self.set_pin(client)
         return client
 
-    def set_pin(self, client, password="Demo2468", pin="5678"):
+    def set_pin(self, client, password="Secure2468", pin="5678"):
         status, body, _ = client.request(
             "POST", "/api/customer/pin", {"pin": pin, "password": password}
         )
@@ -215,7 +215,7 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(status, 401)
         self.assertIn("incorrect", body["error"])
 
-        status, body, _ = client.login("alex@futurebank.test", "Demo2468")
+        status, body, _ = client.login("alex@futurebank.test", "Secure2468")
         self.assertEqual(status, 200)
         self.assertEqual(body["redirect"], "/")
 
@@ -234,12 +234,16 @@ class ServerTests(unittest.TestCase):
                 return None
 
         anon = urllib.request.build_opener(NoRedirect())
-        with self.assertRaises(urllib.error.HTTPError) as ctx:
-            anon.open(self.base + "/")
-        error = ctx.exception
-        self.assertEqual(error.code, 303)
-        self.assertEqual(error.headers.get("Location"), "/login")
-        error.close()
+        with anon.open(self.base + "/") as response:
+            homepage = response.read().decode("utf-8")
+        self.assertIn("Futurebank", homepage)
+        self.assertIn("Open an account", homepage)
+        self.assertIn("/home.css", homepage)
+
+        with urllib.request.build_opener(NoRedirect()).open(self.base + "/home.html") as response:
+            direct = response.read().decode("utf-8")
+        self.assertIn("Futurebank", direct)
+        self.assertIn("Open an account", direct)
 
         with self.assertRaises(urllib.error.HTTPError) as ctx:
             anon.open(self.base + "/admin")
@@ -260,15 +264,20 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(error.headers.get("Location"), "/")
         error.close()
 
+        with opener.open(self.base + "/") as response:
+            app_page = response.read().decode("utf-8")
+        self.assertIn('id="supportOverlay"', app_page)
+        self.assertNotIn('class="home-hero"', app_page)
+
     def test_password_change(self):
         client = self.customer()
         other = Client(self.base)
-        status, body, _ = other.login("alex@futurebank.test", "Demo2468")
+        status, body, _ = other.login("alex@futurebank.test", "Secure2468")
         self.assertEqual(status, 200, body)
 
         status, body, headers = client.request(
             "POST", "/api/auth/change-password",
-            {"currentPassword": "Demo2468", "newPassword": "NewDemo2468"},
+            {"currentPassword": "Secure2468", "newPassword": "NewSecure2468"},
         )
         self.assertEqual(status, 200, body)
 
@@ -278,12 +287,12 @@ class ServerTests(unittest.TestCase):
         status, body, _ = other.request("GET", "/api/customer/overview")
         self.assertEqual(status, 401, body)
 
-        status, body, _ = client.login("alex@futurebank.test", "NewDemo2468")
+        status, body, _ = client.login("alex@futurebank.test", "NewSecure2468")
         self.assertEqual(status, 200, body)
 
     def test_login_cookie_is_locked_down(self):
         client = Client(self.base)
-        status, body, headers = client.login("alex@futurebank.test", "Demo2468")
+        status, body, headers = client.login("alex@futurebank.test", "Secure2468")
         self.assertEqual(status, 200, body)
         cookie = headers.get("Set-Cookie", "")
         self.assertIn("HttpOnly", cookie)
@@ -296,7 +305,7 @@ class ServerTests(unittest.TestCase):
         for _ in range(5):
             status, body, _ = client.login("alex@futurebank.test", "not-the-password")
             self.assertEqual(status, 401, body)
-        status, body, _ = client.login("alex@futurebank.test", "Demo2468")
+        status, body, _ = client.login("alex@futurebank.test", "Secure2468")
         self.assertEqual(status, 429, body)
         self.assertIn("Too many", body["error"])
 
@@ -493,7 +502,7 @@ class ServerTests(unittest.TestCase):
         status, body, _ = customer.request("GET", "/api/customer/overview")
         self.assertEqual(status, 401)
         fresh = Client(self.base)
-        status, body, _ = fresh.login("alex@futurebank.test", "Demo2468")
+        status, body, _ = fresh.login("alex@futurebank.test", "Secure2468")
         self.assertEqual(status, 403)
 
     def test_admin_password_reset_ends_sessions_and_forces_change(self):
@@ -654,16 +663,24 @@ class ServerTests(unittest.TestCase):
         )
         self.assertEqual(status, 201, body)
         ticket_id = body["ticket"]["id"]
-        self.assertEqual(len(body["ticket"]["messages"]), 1)
-        self.assertEqual(body["ticket"]["messages"][0]["author"], "customer")
+        initial = body["ticket"]["messages"]
+        self.assertGreaterEqual(len(initial), 1)
+        self.assertEqual(initial[0]["author"], "customer")
+        self.assertEqual(initial[0]["body"], "My card was declined this morning.")
+        for message in initial[1:]:
+            self.assertEqual(message["author"], "support")
+            self.assertTrue(message["auto"])
+        count = len(initial)
 
         status, body, _ = customer.request(
             "POST", f"/api/customer/support/{ticket_id}/messages",
             {"body": "It happened twice, both under $20."},
         )
         self.assertEqual(status, 201, body)
-        self.assertEqual(len(body["ticket"]["messages"]), 2)
+        self.assertEqual(len(body["ticket"]["messages"]), count + 1)
+        self.assertEqual(body["ticket"]["messages"][-1]["author"], "customer")
         self.assertEqual(body["ticket"]["status"], "open")
+        count += 1
 
         # Another customer cannot post into the thread.
         other = Client(self.base)
@@ -682,17 +699,16 @@ class ServerTests(unittest.TestCase):
 
         data = self.overview(customer)
         ticket = next(item for item in data["support"] if item["id"] == ticket_id)
-        self.assertEqual(
-            [message["author"] for message in ticket["messages"]],
-            ["customer", "customer", "support"],
-        )
+        authors = [message["author"] for message in ticket["messages"]]
+        self.assertEqual([author for author in authors if author == "customer"], ["customer", "customer"])
+        self.assertEqual(authors[-1], "support")
         self.assertEqual(ticket["messages"][-1]["body"], "We have released the hold on your card.")
         self.assertEqual(ticket["status"], "answered")
 
         status, body, _ = admin.request("GET", "/api/admin/support")
         self.assertEqual(status, 200, body)
         listed = next(item for item in body["tickets"] if item["id"] == ticket_id)
-        self.assertEqual(len(listed["messages"]), 3)
+        self.assertEqual(len(listed["messages"]), count + 1)
 
     def test_customer_profile_and_preferences(self):
         customer = self.customer()

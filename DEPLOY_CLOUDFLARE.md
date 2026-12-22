@@ -76,8 +76,12 @@ Choose one of these two methods.
 1. Open your `futurebank` database in the Cloudflare dashboard.
 2. Open the **Console** tab.
 3. Open `migrations/0001_init.sql` from the repository, copy the entire file, paste
-   it into the console and select **Execute**. Then do the same for
-   `migrations/0002_security_support.sql`.
+   it into the console and select **Execute**. Then do the same, in order, for
+   `migrations/0002_security_support.sql`,
+   `migrations/0003_investments.sql`,
+   `migrations/0004_cleanup_faq_wording.sql`,
+   `migrations/0005_manual_investment_funding.sql` and
+   `migrations/0006_support_chat_upgrades.sql`.
 4. Run this check in the same console:
 
 ```sql
@@ -85,13 +89,25 @@ SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name;
 ```
 
 You should see tables including `users`, `accounts`, `transactions`,
-`support_messages`, `support_replies`, `support_faqs`, `admin_recovery_codes`,
-`presence`, `typing`, `money_requests`, `deposits`, `wire_requests`, `loans` and
-`card_requests`.
+`support_messages`, `support_replies`, `support_faqs`, `support_macros`,
+`admin_recovery_codes`, `presence`, `typing`, `money_requests`, `deposits`,
+`wire_requests`, `loans`, `card_requests`, `investment_plans`,
+`investment_wallets`, `investment_transfers`, `investment_funding_details`,
+`investment_funding_sessions` and `investments`.
 
 `0001_init.sql` uses `CREATE TABLE IF NOT EXISTS` and `CREATE INDEX IF NOT EXISTS`,
 so re-running it is safe. Apply `0002_security_support.sql` once per database
-(its `ALTER TABLE` adds the support topic column).
+(its `ALTER TABLE` adds the support topic column). `0003_investments.sql` creates
+the investment tables and seeds the Starter and Plus plans; it is safe to re-run on
+a fresh database. `0004_cleanup_faq_wording.sql` updates the legacy seeded FAQ
+wording in databases that already have the original FAQ row.
+`0005_manual_investment_funding.sql` adds the singleton funding bank details table,
+creates short-lived funding sessions and rebuilds `investment_transfers` with
+manual-transfer fields; it should be applied once per database before manual
+funding is used. `0006_support_chat_upgrades.sql` adds the chat attachment,
+assistant/hand-off columns and saved reply macros; its `ALTER TABLE` statements
+must be applied once per database (or use `wrangler d1 migrations apply` to track
+them automatically).
 
 ### Option B — Wrangler CLI (optional)
 
@@ -103,9 +119,11 @@ npx wrangler d1 migrations apply futurebank --remote
 ```
 
 The command uses `migrations_dir` from `wrangler.jsonc`, applies
-`migrations/0001_init.sql` and `migrations/0002_security_support.sql` in order,
-records them in the `d1_migrations` table and saves a D1 backup. Confirm the
-prompt if one appears.
+`migrations/0001_init.sql`, `migrations/0002_security_support.sql`,
+`migrations/0003_investments.sql`, `migrations/0004_cleanup_faq_wording.sql`,
+`migrations/0005_manual_investment_funding.sql` and
+`migrations/0006_support_chat_upgrades.sql` in order, records them in the
+`d1_migrations` table and saves a D1 backup. Confirm the prompt if one appears.
 
 ## Step 5 — Connect GitHub for automatic deploys
 
@@ -151,7 +169,9 @@ binds D1 as `DB` and `public/` as `ASSETS`, and publishes the Worker.
    ```
 
    It should return `{"ok":true}`. Every response is served over HTTPS and includes
-   HSTS, CSP and other security headers.
+   HSTS, CSP and other security headers. Open `/` in a signed-out browser session to
+   verify the public Futurebank homepage and `/home.css`; once signed in, `/` shows
+   the customer app for customers and redirects administrators to `/admin`.
 
 3. Open the one-time administrator setup page:
 
@@ -168,10 +188,20 @@ binds D1 as `DB` and `public/` as `ASSETS`, and publishes the Worker.
    them, and customers cannot open their own accounts. Sign in as the customer.
 
 5. Open **More → Service Centre** in the customer app to browse FAQs or start a
-   live chat. Keep `/admin` open in another window under **Support** to see the
-   live inbox, online status, typing indicator, topic badges, unread counts and
-   read receipts. **FAQs** and **Security** (recovery codes) are in the admin
-   sidebar.
+   live chat. Try an attachment, a keyword question for an assistant reply and
+   **Talk to a person** for human hand-off. Keep `/admin` open in another window
+   under **Support** to see the modern live inbox, online status, typing indicator,
+   topic badges, unread counts, read receipts, attachment replies and saved reply
+   macros. **FAQs** and **Security** (recovery codes) are in the admin sidebar.
+6. Open **Investments** in the customer app to see the separate investment wallet
+   and Starter/Plus plans. **Add funds** shows the bank transfer details from the
+   admin **Funding details** page plus a 10-minute reference countdown. In the admin
+   sidebar, **Investment plans** manages plan creation, editing, enable/disable and
+   deletion, while **Investment wallet** and **Investments** process manual
+   bank-transfer deposits (crediting only the investment wallet), withdrawal
+   requests, investment requests and maturity payouts. **Accounts** groups
+   accounts by customer/email and offers the **Auto-fill** tool with 1/3/5/10-year
+   date ranges.
 
 ## Updating the site
 
@@ -227,9 +257,9 @@ GitHub afterwards enables automatic deploys.
 ## What stays on Cloudflare
 
 - Static pages and scripts are uploaded from `public/` with the Worker.
-- Users, accounts, ledgers, support chats, presence, typing and decisions live in
-  D1 and survive Worker redeploys.
+- Users, accounts, ledgers, investments and investment wallets, support chats,
+  presence, typing and decisions live in D1 and survive Worker redeploys.
 - Session cookies are `HttpOnly`, `SameSite=Strict` and `Secure` on HTTPS.
 - There are no paid add-ons, external databases, email providers or card networks
-  involved. The app is a realistic demo/software project, not a licensed bank and
+  involved. The app is an online banking software project, not a licensed bank and
   holds no real money.

@@ -1,6 +1,7 @@
 import {
   ApiError,
   accountJson,
+  allocateLast4,
   all,
   audit,
   auditJson,
@@ -12,6 +13,7 @@ import {
   cleanIso,
   cleanLast4,
   cleanText,
+  createCardAccount,
   depositJson,
   ensureAccountNumbers,
   first,
@@ -27,6 +29,7 @@ import {
   notificationJson,
   notify,
   openEverydayChecking,
+  prep,
   payeeJson,
   run,
   scheduledJson,
@@ -73,6 +76,21 @@ export async function adminOverview(ctx) {
   const pendingMoneyRequests = await scalar(
     "SELECT COUNT(*) AS n FROM money_requests WHERE status = 'pending'",
   );
+  const pendingInvestmentTransfers = await scalar(
+    "SELECT COUNT(*) AS n FROM investment_transfers WHERE status = 'pending'",
+  );
+  const pendingInvestments = await scalar(
+    "SELECT COUNT(*) AS n FROM investments WHERE status = 'pending'",
+  );
+  const activeInvestments = await scalar(
+    "SELECT COUNT(*) AS n FROM investments WHERE status = 'active'",
+  );
+  const maturedInvestments = await scalar(
+    "SELECT COUNT(*) AS n FROM investments WHERE status = 'matured'",
+  );
+  const walletBalance = await scalar(
+    "SELECT COALESCE(SUM(balance_cents), 0) AS n FROM investment_wallets",
+  );
   const recentAccounts = await all(
     db,
     "SELECT a.*, u.name AS owner_name, u.email AS owner_email " +
@@ -98,6 +116,11 @@ export async function adminOverview(ctx) {
       pendingCardRequests,
       pendingLoans,
       pendingMoneyRequests,
+      pendingInvestmentTransfers,
+      pendingInvestments,
+      activeInvestments,
+      maturedInvestments,
+      investmentWalletBalanceCents: walletBalance,
       totalBalanceCents: totalBalance,
     },
     recentAccounts: recentAccounts.map(accountJson),
@@ -342,7 +365,257 @@ export async function adminAccounts(ctx) {
       `FROM accounts a JOIN users u ON u.id = a.user_id WHERE ${clauses.join(" AND ")} ORDER BY a.id DESC`,
     params,
   );
-  return ctx.json(200, { accounts: rows.map(accountJson) });
+  const accountPayloads = rows.map(accountJson);
+  const groups = new Map();
+  for (const account of accountPayloads) {
+    const key = account.userId;
+    if (!groups.has(key)) {
+      groups.set(key, {
+        userId: key,
+        ownerName: account.ownerName || "",
+        ownerEmail: account.ownerEmail || "",
+        accountCount: 0,
+        totalBalanceCents: 0,
+        accounts: [],
+      });
+    }
+    const group = groups.get(key);
+    group.accountCount += 1;
+    if (account.status !== "closed") group.totalBalanceCents += Number(account.balanceCents || 0);
+    group.accounts.push(account);
+  }
+  return ctx.json(200, { accounts: accountPayloads, customers: Array.from(groups.values()) });
+}
+
+const AUTO_FILL_NAMES = [
+  "Whole Foods Market", "Trader Joe's", "Starbucks", "Shell", "Uber", "Lyft", "Target",
+  "Amazon", "Netflix", "Spotify", "Apple Store", "Chevron", "CVS Pharmacy", "Walgreens",
+  "Home Depot", "IKEA", "Delta Air Lines", "Marriott", "Chipotle", "Local Coffee Co.",
+  "City Water & Power", "Comcast", "Verizon", "Planet Fitness", "Barnes & Noble",
+  "Blue Bottle Coffee", "Pacific Gas", "Metro Transit", "Safeway", "Costco",
+  "Trader Joe's", "Panera Bread", "DoorDash", "Airbnb", "Best Buy",
+];
+const AUTO_FILL_PLACES = [
+  "Austin, TX", "San Francisco, CA", "New York, NY", "Seattle, WA", "Chicago, IL",
+  "Denver, CO", "Miami, FL", "Boston, MA", "Portland, OR", "Atlanta, GA",
+  "Phoenix, AZ", "Dallas, TX", "San Diego, CA", "Nashville, TN", "Charlotte, NC",
+];
+const AUTO_FILL_CREDIT_PARTIES = [
+  "Northwind Payroll", "Brightline LLC", "Acme Studio", "Summit Partners", "Freelance Client",
+  "Interest Payment", "Refund · Amazon", "Transfer from Savings", "Dividend Payout",
+  "Consulting Invoice", "Riverside Rentals", "Tax Refund",
+];
+const AUTO_FILL_DEBIT_CATEGORIES = [
+  ["Groceries", "Grocery store purchase"], ["Dining", "Restaurant and coffee"],
+  ["Transport", "Fuel and rides"], ["Shopping", "Retail purchase"],
+  ["Bills", "Monthly bill payment"], ["Entertainment", "Streaming and leisure"],
+  ["Health", "Pharmacy and wellness"], ["Travel", "Travel booking"],
+];
+const AUTO_FILL_BRANDS = ["visa", "mastercard", "amex", "discover"];
+
+function pick(list) {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+function randomBetween(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+function autoFillIso(ms) {
+  return iso(new Date(ms));
+}
+
+export async function adminAccountAutoFill(ctx, accountId) {
+  const admin = await ctx.requireUser("admin");
+  const data = await ctx.readJson();
+  const years = cleanInt(
+    "years" in data ? data.years : data.rangeYears,
+    "Date range", 1, 10,
+  );
+  if (![1, 3, 5, 10].includes(years)) {
+    throw new ApiError(400, "Choose a date range of 1, 3, 5 or 10 years.");
+  }
+  const db = ctx.db;
+  const account = await first(db, "SELECT * FROM accounts WHERE id = ?", [accountId]);
+  if (!account) throw new ApiError(404, "Account not found.");
+  const customer = await first(db, "SELECT * FROM users WHERE id = ? AND role = 'customer'", [account.user_id]);
+  if (!customer) throw new ApiError(404, "Customer not found.");
+  const nowMs = Date.now();
+  const startMs = nowMs - years * 365 * 86400_000;
+  const spanMs = Math.max(86400_000, nowMs - startMs - 2 * 86400_000);
+  const count = Math.min(140, 36 + years * 14);
+  const batch = [];
+  let net = 0;
+  let lastMs = startMs;
+  for (let i = 0; i < count; i += 1) {
+    const fraction = (i + 0.5) / count;
+    const jitter = randomBetween(-Math.floor(spanMs / count / 2), Math.floor(spanMs / count / 2));
+    let occurredMs = Math.max(startMs, Math.min(nowMs - 3600_000, Math.round(startMs + spanMs * fraction + jitter)));
+    if (occurredMs <= lastMs) occurredMs = Math.min(nowMs - 3600_000, lastMs + 600_000);
+    lastMs = occurredMs;
+    const isCredit = Math.random() < 0.3;
+    let description;
+    let category;
+    let counterparty;
+    let amountCents;
+    if (isCredit) {
+      const party = pick(AUTO_FILL_CREDIT_PARTIES);
+      category = party.includes("Payroll") ? "Income" : "Deposits";
+      description = `${category} · ${party}`;
+      counterparty = party;
+      amountCents = randomBetween(1200, 420000);
+      if (category === "Income") amountCents = randomBetween(180000, 520000);
+    } else {
+      const [cat, desc] = pick(AUTO_FILL_DEBIT_CATEGORIES);
+      const party = pick(AUTO_FILL_NAMES);
+      const place = pick(AUTO_FILL_PLACES);
+      category = cat;
+      description = `${desc} · ${party}`;
+      counterparty = `${party} · ${place}`;
+      amountCents = -randomBetween(350, cat === "Bills" || cat === "Travel" ? 68000 : 24000);
+    }
+    net += amountCents;
+    batch.push(
+      prep(
+        db,
+        "INSERT INTO transactions (account_id, description, category, amount_cents, status, " +
+          "occurred_at, reference, counterparty, created_by, created_at) " +
+          "VALUES (?, ?, ?, ?, 'completed', ?, ?, ?, ?, ?)",
+        [
+          accountId, description.slice(0, 100), category, amountCents,
+          autoFillIso(occurredMs), newReference(), counterparty, admin.id, autoFillIso(nowMs),
+        ],
+      ),
+    );
+  }
+  if (net !== 0) {
+    batch.push(
+      prep(
+        db,
+        "UPDATE accounts SET balance_cents = balance_cents + ?, updated_at = ? WHERE id = ?",
+        [net, autoFillIso(nowMs), accountId],
+      ),
+    );
+  }
+
+  let cardsCreated = 0;
+  let accountsCreated = 0;
+  let plansCreated = 0;
+  const cardRows = await all(
+    db,
+    "SELECT id FROM accounts WHERE user_id = ? AND type = 'card' AND status != 'closed'",
+    [customer.id],
+  );
+  if (cardRows.length < 2) {
+    const brand = pick(AUTO_FILL_BRANDS);
+    const limit = randomBetween(3000, 20000) * 100;
+    const cardId = await createCardAccount(db, customer.id, brand, customer.name, limit);
+    cardsCreated += 1;
+    let cardNet = 0;
+    for (let i = 0; i < 10; i += 1) {
+      const occurredMs = Math.round(startMs + spanMs * ((i + 0.7) / 11));
+      const party = pick(AUTO_FILL_NAMES);
+      const place = pick(AUTO_FILL_PLACES);
+      const amount = -randomBetween(450, 18500);
+      cardNet += amount;
+      batch.push(
+        prep(
+          db,
+          "INSERT INTO transactions (account_id, description, category, amount_cents, status, " +
+            "occurred_at, reference, counterparty, created_by, created_at) " +
+            "VALUES (?, ?, ?, ?, 'completed', ?, ?, ?, ?, ?)",
+          [
+            cardId, `${brand.toUpperCase()} card purchase · ${party}`.slice(0, 100), "Shopping", amount,
+            autoFillIso(occurredMs), newReference(), `${party} · ${place}`, admin.id, autoFillIso(nowMs),
+          ],
+        ),
+      );
+    }
+    batch.push(
+      prep(db, "UPDATE accounts SET balance_cents = ?, updated_at = ? WHERE id = ?", [cardNet, autoFillIso(nowMs), cardId]),
+    );
+  }
+
+  const bankRows = await all(
+    db,
+    "SELECT id FROM accounts WHERE user_id = ? AND type IN ('checking', 'savings') AND status != 'closed'",
+    [customer.id],
+  );
+  if (bankRows.length < 2) {
+    const last4 = await allocateLast4(db);
+    const number = await newAccountNumber(db);
+    const opening = randomBetween(800, 12500) * 100;
+    const openedMs = Math.round(startMs + spanMs * 0.22);
+    const savingsId = await insertId(
+      db,
+      "INSERT INTO accounts (user_id, name, type, last4, account_number, balance_cents, " +
+        "credit_limit_cents, status, cardholder_name, card_brand, card_expiry, meta, created_at, updated_at) " +
+        "VALUES (?, 'High-Yield Savings', 'savings', ?, ?, ?, 0, 'active', '', '', '', '', ?, ?)",
+      [customer.id, last4, number, opening, autoFillIso(openedMs), autoFillIso(nowMs)],
+    );
+    accountsCreated += 1;
+    batch.push(
+      prep(
+        db,
+        "INSERT INTO transactions (account_id, description, category, amount_cents, status, " +
+          "occurred_at, reference, counterparty, created_by, created_at) " +
+          "VALUES (?, 'Opening deposit · High-Yield Savings', 'Deposits', ?, 'completed', ?, ?, ?, ?, ?)",
+        [
+          savingsId, opening, autoFillIso(openedMs), newReference(), customer.name, admin.id, autoFillIso(nowMs),
+        ],
+      ),
+    );
+  }
+
+  const existingPlan = await first(
+    db,
+    "SELECT id FROM investments WHERE user_id = ? AND status = 'active' LIMIT 1",
+    [customer.id],
+  );
+  if (!existingPlan) {
+    const plan = await first(
+      db,
+      "SELECT * FROM investment_plans WHERE enabled = 1 ORDER BY RANDOM() LIMIT 1",
+    );
+    if (plan) {
+      const startedMs = nowMs - randomBetween(20, Math.min(300, years * 180)) * 86400_000;
+      const maturityMs = Math.max(nowMs + 5 * 86400_000, startedMs + Number(plan.term_days) * 86400_000);
+      await run(
+        db,
+        "INSERT OR IGNORE INTO investment_wallets (user_id, balance_cents, created_at, updated_at) VALUES (?, 0, ?, ?)",
+        [customer.id, autoFillIso(nowMs), autoFillIso(nowMs)],
+      );
+      await run(
+        db,
+        "INSERT INTO investments (user_id, plan_id, plan_name, invest_cents, payout_cents, term_days, " +
+          "status, reference, created_at, started_at, matures_at, decided_at, decided_by) " +
+          "VALUES (?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?, ?)",
+        [
+          customer.id, plan.id, plan.name, plan.invest_cents, plan.payout_cents, plan.term_days,
+          newReference(), autoFillIso(startedMs), autoFillIso(startedMs), autoFillIso(maturityMs),
+          autoFillIso(startedMs), admin.id,
+        ],
+      );
+      plansCreated += 1;
+    }
+  }
+
+  await db.batch(batch);
+  await audit(
+    db, admin.id, "auto-filled test data", "account", accountId,
+    `${customer.email} · ${years} year range · ${count} transactions · ${cardsCreated} cards · ${accountsCreated} accounts · ${plansCreated} active plans`,
+  );
+  const updated = await first(db, "SELECT * FROM accounts WHERE id = ?", [accountId]);
+  return ctx.json(200, {
+    ok: true,
+    accountId,
+    years,
+    transactionsCreated: count,
+    cardsCreated,
+    accountsCreated,
+    plansCreated,
+    account: accountJson(updated),
+  });
 }
 
 export async function adminAccountCreate(ctx) {

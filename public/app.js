@@ -25,6 +25,17 @@
     redemptions: [],
     recentRecipients: [],
     offers: [],
+    investments: {
+      wallet: {
+        balanceCents: 0, availableCents: 0, pendingDepositCents: 0,
+        pendingWithdrawalCents: 0, pendingInvestmentCents: 0,
+        activeInvestCents: 0, activePayoutCents: 0,
+      },
+      plans: [],
+      investments: [],
+      transfers: [],
+    },
+    funding: { details: null, session: null, serverNow: 0, loadedAt: 0 },
     loginEvents: [],
     sessions: [],
     spending: { monthStart: '', totalCents: 0, categories: [] },
@@ -83,6 +94,9 @@
   const supportChatFormEl = document.getElementById('supportChatForm');
   const supportSendBtnEl = document.getElementById('supportSendBtn');
   const supportChatErrorEl = document.getElementById('supportChatError');
+  const supportChatFileEl = document.getElementById('supportChatFile');
+  const supportAttachPreviewEl = document.getElementById('supportAttachPreview');
+  const supportHandoffBtnEl = document.getElementById('supportHandoffBtn');
   const supportTileBadgeEl = document.getElementById('supportTileBadge');
 
   [supportGreetingEl, supportHeroStatusEl, supportPillStatusEl, supportChatStatusEl,
@@ -314,6 +328,13 @@
     state.redemptions = data.redemptions || [];
     state.recentRecipients = data.recentRecipients || [];
     state.offers = data.offers || [];
+    const inv = data.investments || {};
+    state.investments = {
+      wallet: inv.wallet || state.investments.wallet,
+      plans: inv.plans || [],
+      investments: inv.investments || [],
+      transfers: inv.transfers || [],
+    };
     state.loginEvents = data.loginEvents || [];
     state.sessions = data.sessions || [];
     state.spending = data.spending || state.spending;
@@ -824,9 +845,14 @@
         const limit = Number(card.creditLimitCents || 0);
         const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
         if (cardStatus) cardStatus.textContent = card.status === 'frozen' ? 'Locked' : 'Active';
+        const brand = card.cardBrand || 'other';
+        const cardClass = brand === 'amex'
+          ? 'card-visual card-visual--amex card-visual--amex-blue'
+          : `card-visual card-visual--${esc(brand)}`;
         cardBody.innerHTML = `
-          <div class="card-visual card-visual--${esc(card.cardBrand || 'other')}">
-            <span class="card-visual__brand">${esc(cardBrandLabel(card.cardBrand))}</span>
+          <div class="${cardClass}">
+            <span class="card-visual__brand">${esc(cardBrandLabel(brand))}</span>
+            <span class="card-visual__wordmark">${brand === 'amex' ? 'AMEX' : esc(cardBrandLabel(brand))}</span>
             <span class="card-visual__num">•••• •••• •••• ${esc(card.last4)}</span>
             <span class="card-visual__holder" data-i18n-skip>${esc(card.cardholderName || state.user.name)}</span>
             <span class="card-visual__exp">${esc(card.cardExpiry || '—')}</span>
@@ -839,6 +865,205 @@
           <button class="btn ${card.status === 'frozen' ? 'btn--primary' : 'btn--ghost'} btn--wide" style="margin-top:12px" data-action="lock-card" data-id="${card.id}" data-locked="${card.status === 'frozen' ? 'false' : 'true'}">
             ${card.status === 'frozen' ? 'Unlock card' : 'Lock card'}
           </button>`;
+      }
+    }
+  }
+
+  const investStatusLabel = (status) => {
+    if (status === 'completed') return 'Cleared';
+    if (status === 'declined') return 'Not completed';
+    if (status === 'cancelled') return 'Cancelled';
+    if (status === 'active') return 'Active';
+    if (status === 'matured') return 'Matured';
+    if (status === 'pending') return 'Pending';
+    return status;
+  };
+
+  const investStatusClass = (status) => {
+    if (status === 'completed' || status === 'matured' || status === 'active') return 'active';
+    if (status === 'declined' || status === 'cancelled') return 'suspended';
+    return 'pending';
+  };
+
+  const investTerm = (days) => i18nText('investTerm', { days }, `${days} days`);
+
+  const investMultiple = (plan) => {
+    const ratio = Number(plan.payoutCents || 0) / Math.max(1, Number(plan.investCents || 0));
+    const text = Number.isInteger(ratio) ? `${ratio}×` : `${ratio.toFixed(1)}×`;
+    return i18nText('investMultiple', { multiple: text }, `${text} return`);
+  };
+
+  function renderInvestments() {
+    const data = state.investments || {};
+    const wallet = data.wallet || {};
+    const plans = data.plans || [];
+    const investments = data.investments || [];
+    const transfers = data.transfers || [];
+
+    const active = investments.filter((i) => i.status === 'active');
+    const pending = investments.filter((i) => i.status === 'pending');
+    const activeCount = active.length + pending.length;
+
+    const setText = (id, value) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = value;
+    };
+
+    setText('teaserWalletBalance', usd(wallet.balanceCents));
+    setText('teaserActiveCount', String(activeCount));
+    setText('investWalletBalance', usd(wallet.balanceCents));
+    setText('investWalletAvailable', usd(wallet.availableCents));
+    setText('investPendingDeposits', usd(wallet.pendingDepositCents));
+    setText('investPendingWithdrawals', usd(wallet.pendingWithdrawalCents));
+    setText('investActiveInvested', usd(wallet.activeInvestCents));
+    setText('investActivePayout', usd(wallet.activePayoutCents));
+
+    const withdrawBtn = document.querySelector('[data-sheet="invest-withdraw"].btn');
+    if (withdrawBtn) withdrawBtn.disabled = Number(wallet.availableCents || 0) <= 0;
+
+    const planList = document.getElementById('investPlanList');
+    if (planList) {
+      if (!plans.length) {
+        planList.innerHTML = '<p class="empty">No investment plans are available right now.</p>';
+      } else {
+        planList.innerHTML = plans.map((plan) => {
+          const accent = ['emerald', 'navy', 'blue', 'violet', 'amber', 'slate'].includes(plan.accent)
+            ? plan.accent
+            : 'emerald';
+          const ratio = Number(plan.payoutCents || 0) / Math.max(1, Number(plan.investCents || 0));
+          return `
+            <article class="plan-card plan-card--${accent}">
+              <div class="plan-card__top">
+                <span class="plan-card__name">${esc(plan.name)}</span>
+                <span class="plan-card__mult">${esc(investMultiple(plan))}</span>
+              </div>
+              <p class="plan-card__tagline">${esc(plan.tagline || '')}</p>
+              <div class="plan-card__numbers">
+                <div>
+                  <span class="plan-card__label">Invest</span>
+                  <strong class="amount">${usd(plan.investCents)}</strong>
+                </div>
+                <span class="plan-card__arrow" aria-hidden="true"><svg class="icon"><use href="#i-trend"/></svg></span>
+                <div>
+                  <span class="plan-card__label">Total payout</span>
+                  <strong class="amount">${usd(plan.payoutCents)}</strong>
+                </div>
+              </div>
+              <div class="plan-card__foot">
+                <span class="plan-card__term">
+                  <svg class="icon"><use href="#i-clock"/></svg>
+                  <span>${esc(investTerm(plan.termDays))}</span>
+                </span>
+                <button class="btn btn--primary plan-card__cta" type="button" data-sheet="invest-plan" data-plan-id="${plan.id}">
+                  Invest now
+                </button>
+              </div>
+            </article>`;
+        }).join('');
+      }
+    }
+
+    const holdingCount = document.getElementById('investHoldingCount');
+    if (holdingCount) holdingCount.textContent = investments.length
+      ? i18nCount('investPlans', investments.length, `${investments.length} plans`)
+      : '';
+
+    const investList = document.getElementById('investList');
+    if (investList) {
+      if (!investments.length) {
+        investList.innerHTML = `
+          <li class="invest-empty">
+            <span class="invest-empty__ic"><svg class="icon"><use href="#i-trend"/></svg></span>
+            <p class="empty">No investments yet.</p>
+            <p class="fine">Choose a plan above to start investing.</p>
+          </li>`;
+      } else {
+        investList.innerHTML = investments.map((item) => {
+          const statusClass = investStatusClass(item.status);
+          let detail = '';
+          if (item.status === 'pending') {
+            detail = `<p class="invest-item__note">Started once processing is complete.</p>
+              <div class="invest-item__foot">
+                <span class="invest-item__when">${esc(whenLabel(item.createdAt))}</span>
+                <button class="link link--danger" type="button" data-action="cancel-investment" data-id="${item.id}">Cancel request</button>
+              </div>`;
+          } else if (item.status === 'active') {
+            const start = Date.parse(item.startedAt || item.createdAt);
+            const end = Date.parse(item.maturesAt || item.createdAt);
+            const now = Date.now();
+            const pct = end > start ? Math.min(100, Math.max(2, Math.round(((now - start) / (end - start)) * 100))) : 2;
+            detail = `<div class="invest-progress"><span style="width:${pct}%"></span></div>
+              <div class="invest-item__foot">
+                <span class="invest-item__when">${esc(i18nText('investMaturesOn', { date: dateOnly(item.maturesAt) }, `Matures ${dateOnly(item.maturesAt)}`))}</span>
+                <span class="invest-item__payout">Payout <strong class="amount">${usd(item.payoutCents)}</strong></span>
+              </div>`;
+          } else if (item.status === 'matured') {
+            const cleared = item.maturedAt
+              ? i18nText('investPayoutClearedOn', { date: dateOnly(item.maturedAt) }, `Payout cleared to your investment wallet on ${dateOnly(item.maturedAt)}.`)
+              : i18nText('investPayoutCleared', {}, 'Payout cleared to your investment wallet.');
+            detail = `<p class="invest-item__note">${esc(cleared)}</p>`;
+          } else if (item.status === 'declined') {
+            detail = '<p class="invest-item__note">This investment was not completed. Your wallet balance is unchanged.</p>';
+          } else {
+            detail = '<p class="invest-item__note">This investment request was cancelled.</p>';
+          }
+          return `
+            <li class="invest-item">
+              <div class="invest-item__head">
+                <span class="invest-item__ic plan-card--${['emerald', 'navy', 'blue', 'violet', 'amber', 'slate'].includes(item.status) ? 'emerald' : ''}">
+                  <svg class="icon"><use href="#i-trend"/></svg>
+                </span>
+                <div class="invest-item__main">
+                  <strong class="invest-item__name">${esc(item.planName)}</strong>
+                  <span class="invest-item__meta">
+                    <span class="amount">${usd(item.investCents)}</span>
+                    <span class="arrow" aria-hidden="true">→</span>
+                    <span class="amount">${usd(item.payoutCents)}</span>
+                    <span>·</span>
+                    <span>${esc(investTerm(item.termDays))}</span>
+                  </span>
+                </div>
+                <span class="pill pill--${statusClass}">${esc(investStatusLabel(item.status))}</span>
+              </div>
+              ${detail}
+            </li>`;
+        }).join('');
+      }
+    }
+
+    const transferCount = document.getElementById('investTransferCount');
+    if (transferCount) transferCount.textContent = transfers.length
+      ? i18nCount('investRequests', transfers.length, `${transfers.length} requests`)
+      : '';
+
+    const transferList = document.getElementById('investTransferList');
+    if (transferList) {
+      if (!transfers.length) {
+        transferList.innerHTML = `
+          <li class="invest-empty invest-empty--row">
+            <p class="empty">No wallet activity yet.</p>
+            <p class="fine">Add funds to your investment wallet to start investing.</p>
+          </li>`;
+      } else {
+        transferList.innerHTML = transfers.map((t) => {
+          const deposit = t.direction === 'deposit';
+          const statusLabel = investStatusLabel(t.status);
+          const pending = t.status === 'pending';
+          return `
+            <li>
+              <div class="row row--static">
+                <span class="row__ic ${deposit ? 'tint-emerald' : 'tint-amber'}">
+                  <svg class="icon"><use href="#${deposit ? 'i-plus' : 'i-swap'}"/></svg>
+                </span>
+                <span class="row__main">
+                  <span class="row__name"><span>${deposit ? 'Add funds' : 'Withdraw'}</span> · <span class="amount">${usd(t.amountCents)}</span></span>
+                  <span class="row__meta"><span data-i18n-skip>${esc(t.accountName || 'Account')}${t.accountLast4 ? ` ••${t.accountLast4}` : ''}</span> · ${esc(whenLabel(t.createdAt))} · ${esc(statusLabel)}</span>
+                </span>
+                <span class="pill pill--${investStatusClass(t.status)}">${esc(statusLabel)}</span>
+                ${pending ? `<button class="link" type="button" data-action="cancel-invest-transfer" data-id="${t.id}">Cancel</button>` : ''}
+              </div>
+            </li>`;
+        }).join('');
       }
     }
   }
@@ -856,6 +1081,7 @@
     renderLoans();
     renderPlan();
     renderOffers();
+    renderInvestments();
     renderSupportBadge();
   }
 
@@ -867,6 +1093,16 @@
       openSupport('center');
       return;
     }
+    if (key === 'invest-fund') {
+      activeSheet = { key, data: data || {} };
+      openSheetContent({
+        kicker: 'Investment wallet',
+        title: 'Add funds',
+        body: '<div class="funding-loading"><p class="empty">Loading bank transfer details…</p></div>',
+      });
+      loadFundingSession(false);
+      return;
+    }
     const build = templates[key];
     if (!build) return;
     activeSheet = { key, data: data || {} };
@@ -875,6 +1111,10 @@
 
   function refreshSheet() {
     if (!activeSheet) return;
+    if (activeSheet.key === 'invest-fund') {
+      renderFundingSheet();
+      return;
+    }
     const build = templates[activeSheet.key];
     if (build) openSheetContent(build(activeSheet.data));
   }
@@ -896,6 +1136,7 @@
   }
 
   function closeSheet() {
+    stopFundingTimer();
     if (!sheet.classList.contains('is-open')) return;
     sheet.classList.remove('is-open');
     scrim.classList.remove('is-open');
@@ -929,13 +1170,21 @@
     if (!target) return;
 
     if (supportUi.open) closeSupport({ restoreFocus: false });
-    screens.forEach((screen) => screen.classList.toggle('is-active', screen === target));
+    screens.forEach((screen) => {
+      const active = screen === target;
+      screen.classList.toggle('is-active', active);
+      screen.setAttribute('aria-hidden', String(!active));
+    });
     tabs.forEach((tab) => {
       const on = tab.dataset.screen === name;
       tab.classList.toggle('is-active', on);
       if (on) tab.setAttribute('aria-current', 'page');
       else tab.removeAttribute('aria-current');
     });
+    body.dataset.screen = name;
+    body.classList.toggle('screen-more', name === 'more');
+    const top = document.querySelector('.top');
+    if (top) top.setAttribute('aria-hidden', String(name === 'more'));
 
     closeSheet();
     window.scrollTo(0, 0);
@@ -1024,6 +1273,164 @@
     return pin;
   }
 
+  // ------------------------------------------------------ manual funding
+
+  let fundingTimer = 0;
+
+  function stopFundingTimer() {
+    if (fundingTimer) window.clearInterval(fundingTimer);
+    fundingTimer = 0;
+  }
+
+  function fundingRemainingMs() {
+    const session = state.funding.session;
+    if (!session) return 0;
+    const serverNow = Number(state.funding.serverNow || 0);
+    const elapsed = Date.now() - Number(state.funding.loadedAt || Date.now());
+    return Date.parse(session.expiresAt) - (serverNow + elapsed);
+  }
+
+  function fundingCountdownLabel(ms) {
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    const minutes = String(Math.floor(total / 60)).padStart(2, '0');
+    const seconds = String(total % 60).padStart(2, '0');
+    return `${minutes}:${seconds}`;
+  }
+
+  function renderFundingCountdown() {
+    const el = document.getElementById('fundingCountdown');
+    if (!el) return;
+    const ms = fundingRemainingMs();
+    const expired = ms <= 0;
+    el.textContent = expired ? 'Expired' : fundingCountdownLabel(ms);
+    el.classList.toggle('is-expired', expired);
+    const submit = sheetBody.querySelector('form[data-form="invest-fund"] button[type="submit"]');
+    if (submit && expired) submit.disabled = true;
+    if (expired) el.setAttribute('aria-live', 'polite');
+  }
+
+  function startFundingTimer() {
+    stopFundingTimer();
+    fundingTimer = window.setInterval(renderFundingCountdown, 1000);
+  }
+
+  function fundingDetailsHtml(details) {
+    const rows = [
+      ['Bank', details.bankName],
+      ['Account holder', details.accountHolder],
+      ['Account number', details.accountNumber],
+      ['Routing number', details.routingNumber],
+    ];
+    if (details.swiftCode) rows.push(['SWIFT / BIC', details.swiftCode]);
+    return `
+      <div class="funding-details">
+        <div class="funding-details__head">
+          <span class="funding-details__ic" aria-hidden="true"><svg class="icon"><use href="#i-bank"/></svg></span>
+          <div>
+            <strong>Send a bank transfer</strong>
+            <span>Use these details for your investment wallet deposit.</span>
+          </div>
+        </div>
+        <dl class="funding-facts">
+          ${rows.map(([label, value]) => `<div><dt>${esc(label)}</dt><dd data-i18n-skip>${esc(value || '—')}</dd></div>`).join('')}
+        </dl>
+        ${details.instructions ? `<p class="funding-instructions" data-i18n-skip>${esc(details.instructions)}</p>` : ''}
+      </div>`;
+  }
+
+  function renderFundingSheet() {
+    if (!activeSheet || activeSheet.key !== 'invest-fund') return;
+    const funding = state.funding;
+    if (!funding.details || !funding.session) {
+      sheetBody.innerHTML = '<p class="empty">Could not load bank transfer details. Close this window and try again.</p>';
+      return;
+    }
+    const wallet = state.investments.wallet || {};
+    const session = funding.session;
+    sheetKicker.textContent = 'Investment wallet';
+    sheetTitle.textContent = 'Add funds';
+    sheetBody.innerHTML = `
+      <div class="funding-sheet">
+        <div class="sheet-summary">
+          <div>
+            <span>Wallet balance</span>
+            <strong class="amount">${usd(wallet.balanceCents)}</strong>
+          </div>
+          <div>
+            <span>Available to invest</span>
+            <strong class="amount">${usd(wallet.availableCents)}</strong>
+          </div>
+        </div>
+        ${fundingDetailsHtml(funding.details)}
+        <div class="funding-ref">
+          <div class="funding-ref__main">
+            <span>Your funding reference</span>
+            <strong data-i18n-skip>${esc(session.reference)}</strong>
+          </div>
+          <div class="funding-ref__timer">
+            <span>Expires in</span>
+            <strong id="fundingCountdown" class="funding-countdown" aria-live="off">10:00</strong>
+          </div>
+        </div>
+        <button class="btn btn--ghost btn--wide funding-refresh" type="button" data-action="refresh-funding-session">
+          Refresh reference
+        </button>
+        <p class="funding-explainer">Transfer the amount from your bank, then submit the sender details below. Proceed only if the countdown is still running — an expired reference needs a refresh. Funds appear in your investment wallet once processing is complete.</p>
+        <form class="form" data-form="invest-fund" novalidate>
+          <input type="hidden" name="sessionId" value="${session.id}">
+          <label class="field">
+            <span>Amount sent</span>
+            <div class="money-input">
+              <span aria-hidden="true">$</span>
+              <input name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Amount sent" required>
+            </div>
+          </label>
+          <label class="field">
+            <span>Sender name</span>
+            <input name="senderName" autocomplete="name" placeholder="Name on the sending account" maxlength="80" required>
+          </label>
+          <label class="field">
+            <span>Sender bank</span>
+            <input name="senderBank" autocomplete="off" placeholder="Bank you sent the transfer from" maxlength="80" required>
+          </label>
+          <p class="fine">${i18nText(
+            'investIncludeReference',
+            { reference: `<strong data-i18n-skip>${esc(session.reference)}</strong>` },
+            `Include your reference <strong>${esc(session.reference)}</strong> so your transfer can be matched.`,
+          )}</p>
+          ${pinField()}
+          <p class="form-error" role="alert" hidden></p>
+          <button class="btn btn--primary btn--wide" type="submit">Submit transfer details</button>
+        </form>
+      </div>`;
+    sheetBody.scrollTop = 0;
+    renderFundingCountdown();
+    startFundingTimer();
+  }
+
+  async function loadFundingSession(refresh) {
+    try {
+      const data = await api('/api/customer/investment-wallet/funding-session', {
+        method: 'POST',
+        body: { refresh: Boolean(refresh) },
+      });
+      const serverNow = Date.parse(data.serverNow || '') || Date.now();
+      state.funding = {
+        details: data.details || null,
+        session: data.session || null,
+        serverNow,
+        loadedAt: Date.now(),
+      };
+      renderFundingSheet();
+      if (refresh) toast('New funding reference created.');
+    } catch (err) {
+      stopFundingTimer();
+      if (activeSheet && activeSheet.key === 'invest-fund') {
+        sheetBody.innerHTML = `<p class="empty" data-i18n-skip>${esc(err.message || 'Could not load bank transfer details.')}</p>`;
+      }
+    }
+  }
+
   // --------------------------------------------------------------- sheets
 
   const templates = {
@@ -1108,6 +1515,102 @@
       };
     },
 
+    'invest-fund': () => ({
+      kicker: 'Investment wallet',
+      title: 'Add funds',
+      body: '<p class="empty">Open Add funds again to load the current bank transfer details.</p>',
+    }),
+
+    'invest-withdraw': () => {
+      const wallet = state.investments.wallet || {};
+      if (Number(wallet.availableCents || 0) <= 0) {
+        return {
+          kicker: 'Investment wallet',
+          title: 'Withdraw funds',
+          body: `
+            <p class="empty">You do not have available investment wallet funds to withdraw.</p>
+            <p class="fine">Add funds to your investment wallet, or wait for an active plan to mature and clear.</p>
+            <button class="btn btn--primary btn--wide" type="button" data-sheet="invest-fund">Add funds</button>`,
+        };
+      }
+      const cash = activeCash();
+      if (!cash.length) {
+        return { kicker: 'Investment wallet', title: 'Withdraw funds', body: noAccountMessage() };
+      }
+      return {
+        kicker: 'Investment wallet',
+        title: 'Withdraw funds',
+        body: `
+          <div class="sheet-summary">
+            <div>
+              <span>Wallet balance</span>
+              <strong class="amount">${usd(wallet.balanceCents)}</strong>
+            </div>
+            <div>
+              <span>Available to withdraw</span>
+              <strong class="amount">${usd(wallet.availableCents)}</strong>
+            </div>
+          </div>
+          <form class="form" data-form="invest-withdraw" novalidate>
+            <label class="field">
+              <span>To</span>
+              <select name="accountId">${accountOptions(cash, cash[0].id)}</select>
+            </label>
+            <label class="field">
+              <span>Amount</span>
+              <div class="money-input">
+                <span aria-hidden="true">$</span>
+                <input name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Withdrawal amount" required>
+              </div>
+            </label>
+            <p class="fine">Withdrawals are sent to your checking or savings account once processing is complete. Pending requests hold the amount in your wallet until then.</p>
+            ${pinField()}
+            <p class="form-error" role="alert" hidden></p>
+            <button class="btn btn--primary btn--wide" type="submit">Withdraw</button>
+          </form>`,
+      };
+    },
+
+    'invest-plan': (data) => {
+      const wallet = state.investments.wallet || {};
+      const plan = state.investments.plans.find((p) => String(p.id) === String(data.planId));
+      if (!plan) {
+        return { kicker: 'Investments', title: 'Plan unavailable', body: '<p class="empty">This investment plan is no longer available.</p>' };
+      }
+      const shortfall = Math.max(0, Number(plan.investCents || 0) - Number(wallet.availableCents || 0));
+      const shortfallBlock = shortfall > 0
+        ? `<div class="sheet-callout">
+            <strong>${esc(i18nText('investShortfall', { amount: usd(shortfall) }, `Add ${usd(shortfall)} more to your investment wallet`))}</strong>
+            <span>${esc(i18nText('investShortfallNote', { available: usd(wallet.availableCents) }, `Your available balance is ${usd(wallet.availableCents)}. Add funds first to start this plan.`))}</span>
+            <button class="btn btn--primary btn--wide" type="button" data-sheet="invest-fund">Add funds</button>
+          </div>`
+        : '';
+      return {
+        kicker: 'Investment plan',
+        title: plan.name,
+        body: `
+          <div class="plan-detail">
+            <p class="plan-detail__tagline">${esc(plan.tagline || '')}</p>
+            <div class="plan-detail__grid">
+              <div><span>Invest</span><strong class="amount">${usd(plan.investCents)}</strong></div>
+              <div><span>Total payout</span><strong class="amount">${usd(plan.payoutCents)}</strong></div>
+              <div><span>Term</span><strong>${esc(investTerm(plan.termDays))}</strong></div>
+              <div><span>Return</span><strong>${esc(investMultiple(plan))}</strong></div>
+            </div>
+            <p class="fine">Wallet available: <strong class="amount">${usd(wallet.availableCents)}</strong></p>
+          </div>
+          ${shortfallBlock}
+          ${shortfall <= 0 ? `
+            <form class="form" data-form="invest-plan" novalidate>
+              <input type="hidden" name="planId" value="${plan.id}">
+              <p class="fine">Your investment starts once processing is complete and stays active until maturity. The payout is added to your investment wallet at maturity.</p>
+              ${pinField()}
+              <p class="form-error" role="alert" hidden></p>
+              <button class="btn btn--primary btn--wide" type="submit">Confirm investment</button>
+            </form>` : ''}`,
+      };
+    },
+
     accounts: () => ({
       kicker: 'Your money',
       title: 'All accounts',
@@ -1141,19 +1644,23 @@
         kicker: 'Inbox',
         title: 'Alerts',
         body: state.notifications.length ? `
-          ${unread ? '<button class="btn btn--ghost btn--wide" style="margin:0 0 12px" data-action="read-notifications">Mark all read</button>' : ''}
-          <ul class="alerts">
-            ${state.notifications.map((n) => `
-              <li${n.read ? ' style="opacity:.6"' : ''}>
-                <span class="alerts__dot" aria-hidden="true"></span>
-                <span class="alerts__main">
-                  <strong>${esc(i18nTranslate(n.title))}</strong>
-                  <span>${esc(i18nTranslate(n.body))} · ${esc(whenLabel(n.createdAt))}</span>
-                  ${n.read ? '' : `<button class="link" data-action="read-notification" data-id="${n.id}">Mark read</button>`}
-                </span>
-              </li>`).join('')}
-          </ul>
-          <p class="fine" style="margin:14px 0 0">Alerts come from your real account activity on this server.</p>
+          <div class="alerts-sheet">
+            <div class="alerts-sheet__head">
+              <span class="alerts-sheet__count">${state.notifications.length} alert${state.notifications.length === 1 ? '' : 's'}${unread ? ` · ${unread} unread` : ''}</span>
+              ${unread ? '<button class="btn btn--ghost btn--sm" data-action="read-notifications">Mark all read</button>' : ''}
+            </div>
+            <ul class="alerts">
+              ${state.notifications.map((n) => `
+                <li class="alerts__item${n.read ? ' is-read' : ''}">
+                  <span class="alerts__dot" aria-hidden="true"></span>
+                  <span class="alerts__main">
+                    <strong>${esc(i18nTranslate(n.title))}</strong>
+                    <span>${esc(i18nTranslate(n.body))} · ${esc(whenLabel(n.createdAt))}</span>
+                    ${n.read ? '' : `<button class="btn btn--ghost btn--sm alerts__action" data-action="read-notification" data-id="${n.id}">Mark read</button>`}
+                  </span>
+                </li>`).join('')}
+            </ul>
+          </div>
         ` : '<p class="empty">No alerts yet.</p>',
       };
     },
@@ -1552,68 +2059,76 @@
       kicker: 'Personal details',
       title: 'Your profile',
       body: `
-        <div class="avatar-edit">
-          <span class="avatar avatar--lg" id="avatarPreview">${avatarContent(state.user.name)}</span>
-          <div class="avatar-edit__main">
-            <div class="avatar-edit__actions">
-              <button class="btn btn--ghost" type="button" data-action="pick-avatar">Upload photo</button>
-              ${state.user.hasAvatar ? '<button class="link" type="button" data-action="remove-avatar">Remove photo</button>' : ''}
+        <div class="profile-sheet">
+          <section class="profile-section profile-section--photo">
+            <div class="avatar-edit">
+              <span class="avatar avatar--lg" id="avatarPreview">${avatarContent(state.user.name)}</span>
+              <div class="avatar-edit__main">
+                <h3 class="profile-section__title">Profile photo</h3>
+                <div class="avatar-edit__actions">
+                  <button class="btn btn--ghost" type="button" data-action="pick-avatar">Upload photo</button>
+                  ${state.user.hasAvatar ? '<button class="link" type="button" data-action="remove-avatar">Remove photo</button>' : ''}
+                </div>
+                <p class="fine">JPEG, PNG or WebP, up to 2 MB. The photo is resized before it is saved.</p>
+              </div>
+              <input type="file" id="avatarInput" accept="image/jpeg,image/png,image/webp" hidden>
             </div>
-            <p class="fine">JPEG, PNG or WebP, up to 2 MB. The photo is resized before it is saved.</p>
-          </div>
-          <input type="file" id="avatarInput" accept="image/jpeg,image/png,image/webp" hidden>
-        </div>
-        ${state.accounts.length ? `
-          <div class="profile-block">
-            <h3 class="profile-block__title">Account numbers</h3>
-            <ul class="rows">
-              ${state.accounts.map((a) => `
-                <li>
-                  <span class="row row--static">
-                    <span class="row__main">
-                      <span class="row__name" data-i18n-skip>${esc(a.name)}</span>
-                      <span class="row__meta">${esc(accountNumberLabel(a.accountNumber))}</span>
+          </section>
+          ${state.accounts.length ? `
+            <section class="profile-section profile-block">
+              <h3 class="profile-section__title">Account numbers</h3>
+              <ul class="rows profile-rows">
+                ${state.accounts.map((a) => `
+                  <li>
+                    <span class="row row--static">
+                      <span class="row__main">
+                        <span class="row__name" data-i18n-skip>${esc(a.name)}</span>
+                        <span class="row__meta">${esc(accountNumberLabel(a.accountNumber))}</span>
+                      </span>
+                      <button class="pill" type="button" data-action="copy-account" data-number="${esc(a.accountNumber)}">Copy</button>
                     </span>
-                    <button class="pill" type="button" data-action="copy-account" data-number="${esc(a.accountNumber)}">Copy</button>
-                  </span>
-                </li>`).join('')}
-            </ul>
-          </div>` : ''}
-        <form class="form" data-form="profile" novalidate>
-          <label class="field">
-            <span>Name</span>
-            <input name="name" value="${esc(state.user.name)}" required maxlength="80">
-          </label>
-          <label class="field">
-            <span>Email</span>
-            <input value="${esc(state.user.email)}" disabled>
-          </label>
-          <p class="fine">Contact support to change the email on your account.</p>
-          <label class="field">
-            <span>Phone</span>
-            <input name="phone" value="${esc(state.user.phone)}" maxlength="40">
-          </label>
-          <label class="field">
-            <span>Street address</span>
-            <input name="addressLine" value="${esc(state.user.addressLine)}" maxlength="120">
-          </label>
-          <div class="field-row">
-            <label class="field">
-              <span>City</span>
-              <input name="city" value="${esc(state.user.city)}" maxlength="60">
-            </label>
-            <label class="field">
-              <span>State</span>
-              <input name="state" value="${esc(state.user.state)}" maxlength="40">
-            </label>
-          </div>
-          <label class="field">
-            <span>ZIP</span>
-            <input name="zip" value="${esc(state.user.zip)}" inputmode="numeric" maxlength="12">
-          </label>
-          <p class="form-error" role="alert" hidden></p>
-          <button class="btn btn--primary" type="submit">Save details</button>
-        </form>`,
+                  </li>`).join('')}
+              </ul>
+            </section>` : ''}
+          <section class="profile-section">
+            <h3 class="profile-section__title">Contact details</h3>
+            <form class="form profile-form" data-form="profile" novalidate>
+              <label class="field">
+                <span>Name</span>
+                <input name="name" value="${esc(state.user.name)}" required maxlength="80">
+              </label>
+              <label class="field">
+                <span>Email</span>
+                <input value="${esc(state.user.email)}" disabled>
+              </label>
+              <p class="fine">Contact support to change the email on your account.</p>
+              <label class="field">
+                <span>Phone</span>
+                <input name="phone" value="${esc(state.user.phone)}" maxlength="40">
+              </label>
+              <label class="field">
+                <span>Street address</span>
+                <input name="addressLine" value="${esc(state.user.addressLine)}" maxlength="120">
+              </label>
+              <div class="field-row">
+                <label class="field">
+                  <span>City</span>
+                  <input name="city" value="${esc(state.user.city)}" maxlength="60">
+                </label>
+                <label class="field">
+                  <span>State</span>
+                  <input name="state" value="${esc(state.user.state)}" maxlength="40">
+                </label>
+              </div>
+              <label class="field">
+                <span>ZIP</span>
+                <input name="zip" value="${esc(state.user.zip)}" inputmode="numeric" maxlength="12">
+              </label>
+              <p class="form-error" role="alert" hidden></p>
+              <button class="btn btn--primary btn--wide" type="submit">Save details</button>
+            </form>
+          </section>
+        </div>`,
     }),
 
     statements: () => ({
@@ -1718,39 +2233,54 @@
           </ul>` : '<p class="empty">No deposits submitted.</p>'}`,
     }),
 
-    'budget-form': () => ({
-      kicker: 'Plan',
-      title: 'Monthly budgets',
-      body: `
-        <form class="form" data-form="budget" novalidate>
-          <label class="field">
-            <span>Category</span>
-            <input name="category" list="budgetCategories" placeholder="Groceries" required maxlength="40">
-            <datalist id="budgetCategories">
-              ${categoriesInUse().map((c) => `<option value="${esc(c)}"></option>`).join('')}
-            </datalist>
-          </label>
-          <label class="field">
-            <span>Monthly limit</span>
-            <div class="money-input">
-              <span aria-hidden="true">$</span>
-              <input name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Monthly limit" required>
-            </div>
-          </label>
-          <p class="form-error" role="alert" hidden></p>
-          <button class="btn btn--primary" type="submit">Save budget</button>
-        </form>
-        <div style="margin-top:16px">
-          ${state.budgets.length ? state.budgets.map((b) => `
-            <div class="row row--static">
-              <span class="row__main">
-                <span class="row__name" data-i18n-skip>${esc(b.category)}</span>
-                <span class="row__meta">${usd(b.limitCents)} per month</span>
-              </span>
-              <button class="link" data-action="delete-budget" data-category="${esc(b.category)}">Remove</button>
-            </div>`).join('') : '<p class="empty">No category budgets yet.</p>'}
-        </div>`,
-    }),
+    'budget-form': (data) => {
+      const info = data || {};
+      const categories = categoriesInUse();
+      const editCategory = String(info.editCategory || '');
+      const selectedCategory = editCategory || (categories[0] || '');
+      const editAmount = String(info.editAmount || '');
+      return {
+        kicker: 'Plan',
+        title: editCategory ? 'Edit budget' : 'Monthly budgets',
+        body: `
+          <form class="form budget-form" data-form="budget" novalidate>
+            <label class="field">
+              <span>Category</span>
+              <select id="budgetCategoryPick" aria-label="Choose a category">
+                <option value="">Choose a category…</option>
+                ${categories.map((c) => `<option value="${esc(c)}"${c === selectedCategory ? ' selected' : ''}>${esc(c)}</option>`).join('')}
+              </select>
+            </label>
+            <label class="field">
+              <span>Or type a category</span>
+              <input name="category" list="budgetCategories" value="${esc(selectedCategory)}" placeholder="Groceries" required maxlength="40" autocomplete="off">
+              <datalist id="budgetCategories">
+                ${categories.map((c) => `<option value="${esc(c)}"></option>`).join('')}
+              </datalist>
+            </label>
+            <label class="field">
+              <span>Monthly limit</span>
+              <div class="money-input">
+                <span aria-hidden="true">$</span>
+                <input name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${esc(editAmount)}" aria-label="Monthly limit" required>
+              </div>
+            </label>
+            <p class="form-error" role="alert" hidden></p>
+            <button class="btn btn--primary btn--wide" type="submit">${editCategory ? 'Update budget' : 'Save budget'}</button>
+          </form>
+          <div class="budget-list" style="margin-top:16px">
+            ${state.budgets.length ? state.budgets.map((b) => `
+              <div class="row row--static budget-row">
+                <span class="row__main">
+                  <span class="row__name" data-i18n-skip>${esc(b.category)}</span>
+                  <span class="row__meta">${usd(b.limitCents)} per month</span>
+                </span>
+                <button class="link" type="button" data-action="edit-budget" data-category="${esc(b.category)}">Edit</button>
+                <button class="link link--danger" type="button" data-action="delete-budget" data-category="${esc(b.category)}">Remove</button>
+              </div>`).join('') : '<p class="empty">No category budgets yet.</p>'}
+          </div>`,
+      };
+    },
 
     'goal-form': () => ({
       kicker: 'Savings',
@@ -1904,6 +2434,8 @@
     faqOpenId: null,
     pending: null,
     sending: false,
+    attachment: null,
+    handoffBusy: false,
     lastFocus: null,
     recentSig: '',
     faqSig: '',
@@ -2107,15 +2639,43 @@
     }).join('');
   }
 
+  function supportAttachmentHtml(attachment) {
+    if (!attachment || !attachment.dataUrl) return '';
+    const url = esc(attachment.dataUrl);
+    const name = esc(attachment.name || 'Attachment');
+    const mime = String(attachment.mime || '');
+    if (mime.indexOf('image/') === 0) {
+      return `
+        <a class="msg-attachment msg-attachment--image" href="${url}" target="_blank" rel="noopener" data-i18n-skip>
+          <img src="${url}" alt="${name}" loading="lazy">
+          <span>${name}</span>
+        </a>`;
+    }
+    return `
+      <a class="msg-attachment msg-attachment--file" href="${url}" download="${name}" target="_blank" rel="noopener" data-i18n-skip>
+        <svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg>
+        <span>${name}</span>
+      </a>`;
+  }
+
   function supportMessageHtml(message) {
     const isSupport = message.author === 'support';
+    const isAuto = Boolean(message.auto);
     const time = supportChatTime(message.createdAt);
-    const bubble = `<div class="bubble" data-i18n-skip>${esc(message.body)}</div>`;
+    const attachment = supportAttachmentHtml(message.attachment);
+    const bubble = `<div class="bubble" data-i18n-skip>${message.body ? esc(message.body) : ''}${attachment}</div>`;
     if (isSupport) {
+      const roleLabel = isAuto
+        ? i18nText('supportAssistant', {}, 'Assistant')
+        : i18nText('supportAgent', {}, 'Futurebank Care agent');
+      const avatar = isAuto
+        ? '<svg viewBox="0 0 120 112"><use href="#mascot"/></svg>'
+        : '<svg class="icon"><use href="#i-user-check"/></svg>';
       return `
-        <div class="msg msg--agent">
-          <span class="msg-avatar" aria-hidden="true"><svg viewBox="0 0 120 112"><use href="#mascot"/></svg></span>
+        <div class="msg msg--agent${isAuto ? ' msg--auto' : ' msg--human'}">
+          <span class="msg-avatar${isAuto ? '' : ' msg-avatar--human'}" aria-hidden="true">${avatar}</span>
           <div class="msg-col">
+            <span class="msg-role" data-i18n-skip>${esc(roleLabel)}</span>
             ${bubble}
             <span class="msg-meta" data-i18n-skip>${esc(time)}</span>
           </div>
@@ -2151,13 +2711,21 @@
     const messages = ticket && Array.isArray(ticket.messages) ? ticket.messages : [];
     const typing = Boolean(ticket && ticket.typing && ticket.typing.support && !supportUi.pending);
     const pending = supportUi.pending;
+    const humanRequested = Boolean(ticket && ticket.humanRequested);
     const signature = JSON.stringify([
       currentLang(),
       ticket ? ticket.id : 'draft',
       categoryKey,
-      messages.map((m) => [m.author, m.body, m.createdAt, m.readAt || '']),
+      messages.map((m) => [
+        m.author, m.body, m.createdAt, m.readAt || '', Boolean(m.auto),
+        m.attachment ? [m.attachment.name, m.attachment.mime, (m.attachment.dataUrl || '').length] : null,
+      ]),
       typing,
-      pending ? [pending.body, pending.createdAt] : null,
+      humanRequested,
+      pending ? [
+        pending.body, pending.createdAt,
+        pending.attachment ? [pending.attachment.name, pending.attachment.mime, (pending.attachment.dataUrl || '').length] : null,
+      ] : null,
     ]);
     if (!force && signature === supportUi.chatSig) return;
     supportUi.chatSig = signature;
@@ -2170,7 +2738,7 @@
       parts.push(`
         <div class="msg msg--user msg--pending">
           <div class="msg-col">
-            <div class="bubble" data-i18n-skip>${esc(pending.body)}</div>
+            <div class="bubble" data-i18n-skip>${pending.body ? esc(pending.body) : ''}${supportAttachmentHtml(pending.attachment)}</div>
             <span class="msg-meta" data-i18n-skip>${esc(supportChatTime(pending.createdAt))} · ${esc(i18nText('supportSending', {}, 'Sending…'))}</span>
           </div>
         </div>`);
@@ -2178,6 +2746,13 @@
     supportChatMessagesEl.innerHTML = parts.join('');
     if (supportTypingEl) supportTypingEl.hidden = !typing;
     if (supportSuggestEl) supportSuggestEl.hidden = Boolean(ticket) || Boolean(pending);
+    if (supportHandoffBtnEl) {
+      supportHandoffBtnEl.hidden = humanRequested;
+      supportHandoffBtnEl.disabled = Boolean(supportUi.handoffBusy);
+      supportHandoffBtnEl.textContent = supportUi.handoffBusy
+        ? i18nText('supportConnecting', {}, 'Connecting…')
+        : i18nText('supportHandoff', {}, 'Talk to a person');
+    }
     if ((forceBottom || nearBottom) && supportChatBodyEl) {
       window.requestAnimationFrame(() => {
         supportChatBodyEl.scrollTop = supportChatBodyEl.scrollHeight;
@@ -2243,32 +2818,95 @@
     if (ticket && Number(ticket.unread || 0) > 0) markTicketRead(ticket);
   }
 
-  async function sendSupportMessage(raw) {
+  function renderSupportAttachmentPreview() {
+    if (!supportAttachPreviewEl) return;
+    const att = supportUi.attachment;
+    if (!att) {
+      supportAttachPreviewEl.hidden = true;
+      supportAttachPreviewEl.innerHTML = '';
+      return;
+    }
+    supportAttachPreviewEl.hidden = false;
+    supportAttachPreviewEl.innerHTML = `
+      <span class="composer-attachment__name" data-i18n-skip>
+        <svg class="icon" aria-hidden="true"><use href="#${String(att.mime || '').indexOf('image/') === 0 ? 'i-camera' : 'i-doc'}"/></svg>
+        ${esc(att.name)}
+      </span>
+      <button type="button" class="composer-attachment__remove" data-support-clear-attachment aria-label="Remove attachment">
+        <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
+      </button>`;
+  }
+
+  function setSupportAttachment(file) {
+    if (!file) return;
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+    if (!allowed.includes(file.type)) {
+      showSupportError(i18nText('supportAttachmentType', {}, 'Attach a JPEG, PNG, WebP image or PDF file.'));
+      return;
+    }
+    if (file.size > 1500000) {
+      showSupportError(i18nText('supportAttachmentSize', {}, 'Attachments must be smaller than 1.5 MB.'));
+      return;
+    }
+    hideSupportError();
+    const reader = new FileReader();
+    reader.onload = () => {
+      supportUi.attachment = {
+        name: file.name,
+        mime: file.type,
+        dataUrl: String(reader.result || ''),
+      };
+      renderSupportAttachmentPreview();
+    };
+    reader.onerror = () => showSupportError(i18nText('supportAttachmentRead', {}, 'The attachment could not be read.'));
+    reader.readAsDataURL(file);
+  }
+
+  function clearSupportAttachment() {
+    supportUi.attachment = null;
+    if (supportChatFileEl) supportChatFileEl.value = '';
+    renderSupportAttachmentPreview();
+  }
+
+  async function sendSupportMessage(raw, options = {}) {
     const body = String(raw || '').trim();
-    if (!body || supportUi.sending) return;
+    const attachment = supportUi.attachment;
+    const human = options.human === true;
+    if ((!body && !attachment) || supportUi.sending) return;
     const input = supportChatInputEl;
     hideSupportError();
     supportUi.sending = true;
     if (supportSendBtnEl) supportSendBtnEl.disabled = true;
-    supportUi.pending = { body, createdAt: new Date().toISOString() };
+    supportUi.pending = { body, createdAt: new Date().toISOString(), attachment: attachment || null };
     renderSupportChat(true, true);
     try {
       let ticket = null;
+      const attachmentPayload = attachment
+        ? { name: attachment.name, mime: attachment.mime, data: attachment.dataUrl }
+        : undefined;
       if (supportUi.activeTicketId != null) {
         const existing = activeSupportTicket();
         if (!existing) throw new Error(i18nText('supportTicketGone', {}, 'That conversation is no longer available. Start a new chat.'));
         const seen = (existing.messages || []).filter((m) => m.author === 'support');
         const through = seen.length ? seen[seen.length - 1].createdAt : (existing.repliedAt || '');
+        const payload = { body, ...(through ? { through } : {}) };
+        if (attachmentPayload) payload.attachment = attachmentPayload;
+        if (human) payload.human = true;
         const result = await api(`/api/customer/support/${existing.id}/messages`, {
           method: 'POST',
-          body: through ? { body, through } : { body },
+          body: payload,
         });
         ticket = result.ticket;
       } else {
-        const result = await api('/api/customer/support', {
-          method: 'POST',
-          body: { subject: supportSubject(body), body, category: supportCategoryKey(supportUi.draftCategory) },
-        });
+        const subject = supportSubject(body || (attachment ? attachment.name : ''));
+        const payload = {
+          subject,
+          body,
+          category: supportCategoryKey(supportUi.draftCategory),
+        };
+        if (attachmentPayload) payload.attachment = attachmentPayload;
+        if (human) payload.human = true;
+        const result = await api('/api/customer/support', { method: 'POST', body: payload });
         ticket = result.ticket;
         if (ticket) supportUi.activeTicketId = ticket.id;
       }
@@ -2276,6 +2914,7 @@
       supportUi.sending = false;
       if (ticket) upsertSupportTicket({ ...ticket, unread: 0 });
       if (input) input.value = '';
+      clearSupportAttachment();
       renderSupportChat(true, true);
       renderSupportRecent(true);
       renderSupportBadge();
@@ -2289,6 +2928,31 @@
       if (input) input.focus({ preventScroll: true });
     } finally {
       if (supportSendBtnEl) supportSendBtnEl.disabled = false;
+    }
+  }
+
+  async function requestSupportHuman() {
+    if (supportUi.handoffBusy || supportUi.sending) return;
+    const ticket = activeSupportTicket();
+    if (ticket && ticket.humanRequested) return;
+    if (!ticket) {
+      const draftText = supportChatInputEl ? supportChatInputEl.value.trim() : '';
+      await sendSupportMessage(draftText || i18nText('supportHandoffMessage', {}, "I'd like to speak with a person, please."), { human: true });
+      return;
+    }
+    hideSupportError();
+    supportUi.handoffBusy = true;
+    renderSupportChat(true, true);
+    try {
+      const result = await api(`/api/customer/support/${ticket.id}/handoff`, { method: 'POST', body: {} });
+      if (result && result.ticket) upsertSupportTicket({ ...result.ticket, unread: 0 });
+      renderSupportChat(true, true);
+      renderSupportRecent(true);
+    } catch (err) {
+      showSupportError(err && err.message ? err.message : i18nText('supportHandoffFailed', {}, 'Could not connect you to a specialist. Try again.'));
+    } finally {
+      supportUi.handoffBusy = false;
+      renderSupportChat(true, true);
     }
   }
 
@@ -2521,6 +3185,144 @@
   async function refresh() {
     await loadOverview();
     renderAll();
+  }
+
+  async function submitInvestFund(form) {
+    clearFormError(form);
+    const data = Object.fromEntries(new FormData(form).entries());
+    const amount = dollarsToCents(data.amount);
+    if (amount == null || amount < 1000) {
+      setFormError(form, 'Enter an amount of at least $10.00.');
+      return;
+    }
+    const senderName = String(data.senderName || '').trim();
+    if (!senderName) {
+      setFormError(form, 'Enter the name on the sending account.');
+      return;
+    }
+    const senderBank = String(data.senderBank || '').trim();
+    if (!senderBank) {
+      setFormError(form, 'Enter the bank you sent the transfer from.');
+      return;
+    }
+    const session = state.funding.session;
+    if (!session) {
+      setFormError(form, 'Refresh Add funds to get a new funding reference.');
+      return;
+    }
+    if (fundingRemainingMs() <= 0 || session.status !== 'active') {
+      renderFundingCountdown();
+      setFormError(form, 'This funding reference has expired. Refresh to get a new one.');
+      return;
+    }
+    const pin = requirePin(form, data);
+    if (!pin) return;
+    const button = form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    try {
+      await api('/api/customer/investment-wallet/fund', {
+        method: 'POST',
+        body: {
+          sessionId: session.id,
+          amountCents: amount,
+          senderName,
+          senderBank,
+          pin,
+        },
+      });
+      stopFundingTimer();
+      await refresh();
+      showSuccess(
+        'Add funds pending',
+        i18nText(
+          'investFundPendingManual',
+          { amount: usd(amount), bank: esc(senderBank) },
+          `Your bank transfer of ${usd(amount)} from ${esc(senderBank)} is pending. It will be added to your investment wallet once processing is complete.`,
+        ),
+      );
+    } catch (err) {
+      setFormError(form, err.message || 'Could not add funds. Try again.');
+      if (button) button.disabled = false;
+    }
+  }
+
+  async function submitInvestWithdraw(form) {
+    clearFormError(form);
+    const data = Object.fromEntries(new FormData(form).entries());
+    const wallet = state.investments.wallet || {};
+    const amount = dollarsToCents(data.amount);
+    if (!amount || amount <= 0) {
+      setFormError(form, 'Enter an amount greater than zero.');
+      return;
+    }
+    if (amount > Number(wallet.availableCents || 0)) {
+      setFormError(form, 'That is more than your available investment wallet balance.');
+      return;
+    }
+    const account = accountById(data.accountId);
+    if (!account) {
+      setFormError(form, 'Choose the account to withdraw to.');
+      return;
+    }
+    const pin = requirePin(form, data);
+    if (!pin) return;
+    const button = form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    try {
+      await api('/api/customer/investment-wallet/withdraw', {
+        method: 'POST',
+        body: { accountId: account.id, amountCents: amount, pin },
+      });
+      await refresh();
+      showSuccess(
+        'Withdrawal pending',
+        i18nText(
+          'investWithdrawPending',
+          { amount: usd(amount), account: esc(account.name) },
+          `Your withdrawal of ${usd(amount)} to ${esc(account.name)} is pending. It will be added once processing is complete.`,
+        ),
+      );
+    } catch (err) {
+      setFormError(form, err.message || 'Could not withdraw funds. Try again.');
+      if (button) button.disabled = false;
+    }
+  }
+
+  async function submitInvestPlan(form) {
+    clearFormError(form);
+    const data = Object.fromEntries(new FormData(form).entries());
+    const plan = state.investments.plans.find((p) => String(p.id) === String(data.planId));
+    if (!plan) {
+      setFormError(form, 'This investment plan is no longer available.');
+      return;
+    }
+    const wallet = state.investments.wallet || {};
+    if (Number(wallet.availableCents || 0) < Number(plan.investCents || 0)) {
+      setFormError(form, 'Add funds to your investment wallet before starting this plan.');
+      return;
+    }
+    const pin = requirePin(form, data);
+    if (!pin) return;
+    const button = form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    try {
+      await api('/api/customer/investments', {
+        method: 'POST',
+        body: { planId: plan.id, pin },
+      });
+      await refresh();
+      showSuccess(
+        'Investment pending',
+        i18nText(
+          'investSubmitted',
+          { plan: esc(plan.name), amount: usd(plan.investCents) },
+          `Your ${esc(plan.name)} investment of ${usd(plan.investCents)} is pending. It will start once processing is complete.`,
+        ),
+      );
+    } catch (err) {
+      setFormError(form, err.message || 'Could not start the investment. Try again.');
+      if (button) button.disabled = false;
+    }
   }
 
   async function submitWire(form) {
@@ -3272,6 +4074,19 @@
 
   async function runAction(action) {
     const kind = action.dataset.action;
+    if (kind === 'refresh-funding-session') {
+      const btn = action;
+      btn.disabled = true;
+      btn.textContent = 'Refreshing…';
+      await loadFundingSession(true);
+      return;
+    }
+    if (kind === 'edit-budget') {
+      const category = action.dataset.category || '';
+      const budget = state.budgets.find((b) => b.category === category);
+      openSheet('budget-form', { editCategory: category, editAmount: budget ? centsToInput(budget.limitCents) : '' });
+      return;
+    }
     if (kind === 'pick-avatar') {
       const input = document.getElementById('avatarInput');
       if (input) input.click();
@@ -3373,6 +4188,28 @@
         toast(result.activated ? 'Offer activated.' : 'Offer turned off.');
       } catch (err) {
         toast(err.message || 'Could not update the offer.');
+      }
+      return;
+    }
+    if (kind === 'cancel-invest-transfer') {
+      try {
+        await api(`/api/customer/investment-wallet/transfers/${action.dataset.id}/cancel`, { method: 'POST' });
+        await refresh();
+        refreshSheet();
+        toast('Wallet request cancelled.');
+      } catch (err) {
+        toast(err.message || 'Could not cancel the wallet request.');
+      }
+      return;
+    }
+    if (kind === 'cancel-investment') {
+      try {
+        await api(`/api/customer/investments/${action.dataset.id}/cancel`, { method: 'POST' });
+        await refresh();
+        refreshSheet();
+        toast('Investment request cancelled.');
+      } catch (err) {
+        toast(err.message || 'Could not cancel the investment request.');
       }
       return;
     }
@@ -3490,6 +4327,16 @@
       return;
     }
 
+    if (event.target.closest('[data-support-handoff]')) {
+      requestSupportHuman();
+      return;
+    }
+
+    if (event.target.closest('[data-support-clear-attachment]')) {
+      clearSupportAttachment();
+      return;
+    }
+
     const supportPrompt = event.target.closest('[data-support-suggest], [data-support-quick]');
     if (supportPrompt) {
       sendSupportMessage(supportPrompt.textContent || '');
@@ -3551,6 +4398,9 @@
     else if (kind === 'redeem') submitRedeem(form);
     else if (kind === 'external') submitExternal(form);
     else if (kind === 'external-transfer') submitExternalTransfer(form);
+    else if (kind === 'invest-fund') submitInvestFund(form);
+    else if (kind === 'invest-withdraw') submitInvestWithdraw(form);
+    else if (kind === 'invest-plan') submitInvestPlan(form);
     else if (kind === 'password') submitPassword(form);
     else if (kind === 'pin') submitPin(form);
   });
@@ -3568,10 +4418,9 @@
     supportChatFormEl.addEventListener('submit', (event) => {
       event.preventDefault();
       const input = supportChatInputEl;
-      if (!input) return;
-      const text = input.value;
-      if (!text.trim()) {
-        input.focus();
+      const text = input ? input.value : '';
+      if (!text.trim() && !supportUi.attachment) {
+        if (input) input.focus();
         return;
       }
       sendSupportMessage(text);
@@ -3588,6 +4437,12 @@
     } else if (target.id === 'avatarInput' && target.files && target.files[0]) {
       uploadAvatar(target.files[0]);
       target.value = '';
+    } else if (target.id === 'supportChatFile' && target.files && target.files[0]) {
+      setSupportAttachment(target.files[0]);
+      target.value = '';
+    } else if (target.id === 'budgetCategoryPick') {
+      const input = sheetBody.querySelector('input[name="category"]');
+      if (input && target.value) input.value = target.value;
     }
   });
 

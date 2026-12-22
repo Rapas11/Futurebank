@@ -45,8 +45,8 @@ from security import (
 ROOT = Path(__file__).resolve().parent
 DEFAULT_DB = ROOT / "futurebank.db"
 MAX_BODY = 4_000_000
-STATIC_FILES = {"styles.css", "app.js", "i18n.js", "auth.css", "auth.js", "signup.js", "setup.js", "admin.css", "admin.js"}
-PAGE_FILES = {"index.html", "login.html", "signup.html", "admin.html", "admin-setup.html"}
+STATIC_FILES = {"styles.css", "app.js", "i18n.js", "auth.css", "auth.js", "signup.js", "setup.js", "admin.css", "admin.js", "home.css"}
+PAGE_FILES = {"index.html", "login.html", "signup.html", "admin.html", "admin-setup.html", "home.html"}
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 LOGIN_LOCK = threading.Lock()
@@ -1029,10 +1029,16 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/index.html"):
             user = self._current_user()
             if not user:
-                return self._redirect("/login")
+                return self._serve_file("home.html")
             if user["role"] == "admin":
                 return self._redirect("/admin")
             return self._serve_file("index.html")
+
+        if path == "/home.html":
+            user = self._current_user()
+            if user:
+                return self._redirect("/admin" if user["role"] == "admin" else "/")
+            return self._serve_file("home.html")
 
         if path == "/login":
             user = self._current_user()

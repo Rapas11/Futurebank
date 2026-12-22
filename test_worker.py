@@ -180,7 +180,7 @@ class WorkerHarness(unittest.TestCase):
             "POST",
             "/api/auth/register",
             {"name": "Alex Morgan", "email": "alex@futurebank.test", "phone": "+1 (555) 010-4821",
-             "password": "Demo2468"},
+             "password": "Secure2468"},
         )
         self.assertEqual(status, 201, body)
         self.alex_id = body["user"]["id"]
@@ -238,12 +238,12 @@ class WorkerHarness(unittest.TestCase):
 
     def customer(self):
         client = test_server.Client(self.base)
-        status, body, _ = client.login("alex@futurebank.test", "Demo2468")
+        status, body, _ = client.login("alex@futurebank.test", "Secure2468")
         self.assertEqual(status, 200, body)
         self.set_pin(client)
         return client
 
-    def set_pin(self, client, password="Demo2468", pin="5678"):
+    def set_pin(self, client, password="Secure2468", pin="5678"):
         status, body, _ = client.request(
             "POST", "/api/customer/pin", {"pin": pin, "password": password}
         )
@@ -323,7 +323,7 @@ class WorkerServerTests(WorkerHarness, test_server.ServerTests):
         for _ in range(5):
             status, body, _ = client.login("alex@futurebank.test", "not-the-password")
             self.assertEqual(status, 401, body)
-        status, body, _ = client.login("alex@futurebank.test", "Demo2468")
+        status, body, _ = client.login("alex@futurebank.test", "Secure2468")
         self.assertEqual(status, 429, body)
         self.assertIn("Too many", body["error"])
 
@@ -543,11 +543,21 @@ class WorkerFeatureTests(WorkerHarness):
         anon = urllib.request.build_opener(_NoRedirect())
 
         status, body, headers = raw_request(self.base, "GET", "/", opener=anon)
-        self.assertEqual(status, 303)
-        self.assertEqual(headers.get("Location"), "/login")
+        self.assertEqual(status, 200)
         self.assertIn("text/html", headers.get("Content-Type", ""))
-        self.assertEqual(headers.get("Content-Length"), "0")
+        self.assertIn("Open an account", body)
+        self.assertIn("home-hero", body)
         self.assertEqual(headers.get("Cache-Control"), "no-store")
+        self.assertIn("default-src 'self'", headers.get("Content-Security-Policy", ""))
+
+        status, body, headers = raw_request(self.base, "GET", "/home.css", opener=anon)
+        self.assertEqual(status, 200)
+        self.assertIn("text/css", headers.get("Content-Type", ""))
+        self.assertNotIn("prefers-color-scheme", body.lower())
+
+        status, body, headers = raw_request(self.base, "GET", "/home.html", opener=anon)
+        self.assertEqual(status, 200)
+        self.assertIn("home-hero", body)
 
         status, body, headers = raw_request(self.base, "GET", "/login", opener=anon)
         self.assertEqual(status, 200)
@@ -619,7 +629,7 @@ class WorkerFeatureTests(WorkerHarness):
 
         # Plain HTTP: no HSTS and no Secure cookie flag.
         secure = test_server.Client(self.base)
-        status, body, headers = secure.login("alex@futurebank.test", "Demo2468")
+        status, body, headers = secure.login("alex@futurebank.test", "Secure2468")
         self.assertEqual(status, 200, body)
         cookie = headers.get("Set-Cookie", "")
         self.assertIn("HttpOnly", cookie)
@@ -633,7 +643,7 @@ class WorkerFeatureTests(WorkerHarness):
         https = test_server.Client(self.base)
         status, body, headers = https.request(
             "POST", "/api/auth/login",
-            {"email": "alex@futurebank.test", "password": "Demo2468"},
+            {"email": "alex@futurebank.test", "password": "Secure2468"},
             headers={"X-Forwarded-Proto": "https"},
         )
         self.assertEqual(status, 200, body)
@@ -1318,6 +1328,582 @@ class WorkerFeatureTests(WorkerHarness):
             status, _, _ = raw_request(self.base, "GET", path, opener=anon)
             self.assertEqual(status, 404, path)
 
+    def test_public_homepage_markup_and_role_redirects(self):
+        anon = urllib.request.build_opener(_NoRedirect())
+
+        status, body, headers = raw_request(self.base, "GET", "/", opener=anon)
+        self.assertEqual(status, 200)
+        self.assertIn("text/html", headers.get("Content-Type", ""))
+        self.assertIn("charset=utf-8", headers.get("Content-Type", "").lower())
+        self.assertNotIn("prefers-color-scheme", body.lower())
+        self.assertNotIn("data-theme", body.lower())
+        for marker in (
+            "home-hero", "home-trust", "home-features", "home-checklist",
+            "home-footer", "Open an account", "Sign in to Futurebank",
+            "Everyday Checking", "High-Yield Savings", "Privacy Policy",
+            "Terms of Service", "Electronic Communications", "Accessibility",
+            "Fee Schedule", "App Store", "Google Play", "Live chat in the app",
+            "support@futurebank.com", "+1 (800) 555-0142", "/home.css",
+        ):
+            self.assertIn(marker, body)
+        lower = body.lower()
+        for banned in BANNED_CUSTOMER_WORDS + ("demo",):
+            self.assertNotIn(banned, lower, f"banned homepage word {banned!r}")
+
+        status, css, headers = raw_request(self.base, "GET", "/home.css", opener=anon)
+        self.assertEqual(status, 200)
+        self.assertIn("text/css", headers.get("Content-Type", ""))
+        css_lower = css.lower()
+        self.assertNotIn("prefers-color-scheme", css_lower)
+        self.assertNotIn("color-scheme: dark", css_lower)
+        self.assertNotIn("data-theme", css_lower)
+        self.assertIn("home-hero", css)
+
+        status, direct, headers = raw_request(self.base, "GET", "/home.html", opener=anon)
+        self.assertEqual(status, 200)
+        self.assertIn("home-hero", direct)
+        self.assertNotIn("supportOverlay", direct)
+
+        admin = self.admin()
+        admin_no_redirect = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(admin.jar), _NoRedirect()
+        )
+        for path in ("/", "/home.html"):
+            status, _, headers = raw_request(
+                self.base, "GET", path, opener=admin_no_redirect
+            )
+            self.assertEqual(status, 303, path)
+            self.assertEqual(headers.get("Location"), "/admin", path)
+
+        customer = self.customer()
+        customer_no_redirect = urllib.request.build_opener(
+            urllib.request.HTTPCookieProcessor(customer.jar), _NoRedirect()
+        )
+        status, body, _ = raw_request(self.base, "GET", "/", opener=customer_no_redirect)
+        self.assertEqual(status, 200)
+        self.assertIn('id="supportOverlay"', body)
+        self.assertNotIn("home-hero", body)
+
+        status, _, headers = raw_request(
+            self.base, "GET", "/home.html", opener=customer_no_redirect
+        )
+        self.assertEqual(status, 303)
+        self.assertEqual(headers.get("Location"), "/")
+
+    def test_streamlined_ux_plan_budget_profile_alerts_and_chat_markup(self):
+        anon = urllib.request.build_opener(_NoRedirect())
+        customer = self.customer()
+
+        status, html, _ = customer.request("GET", "/")
+        self.assertEqual(status, 200)
+        for marker in (
+            'id="screen-home"', 'id="screen-card"', 'id="screen-pay"',
+            'id="screen-more"', 'id="screen-invest"', 'id="screen-plan"',
+            'id="cardBody"', 'id="moreTitle"', 'id="signOutBtn"',
+            'class="tab is-active" data-screen="home"',
+            'class="tab" data-screen="card"',
+            'class="tab" data-screen="pay"',
+            'class="tab" data-screen="more"',
+            'class="rail__item" type="button" data-screen="card"',
+            'class="rail__item" type="button" data-screen="pay"',
+            'class="rail__item" type="button" data-screen="more"',
+            'id="supportChatFile"', 'id="supportHandoffBtn"',
+            'id="supportAttachPreview"', 'id="supportChatForm"',
+            'id="supportChatInput"', 'data-support-handoff',
+            'accept="image/jpeg,image/png,image/webp,application/pdf"',
+        ):
+            self.assertIn(marker, html)
+        self.assertNotIn("screen-offers", html)
+        self.assertNotIn('data-screen="offers"', html)
+        self.assertNotIn(">Offers<", html)
+        self.assertNotIn('data-screen="plan"', html.split('<nav class="tabs"', 1)[1])
+
+        status, app_js, _ = raw_request(self.base, "GET", "/app.js", opener=anon)
+        self.assertEqual(status, 200)
+        for marker in (
+            "body.dataset.screen = name",
+            "body.classList.toggle('screen-more', name === 'more')",
+            "top.setAttribute('aria-hidden', String(name === 'more'))",
+            "tab.setAttribute('aria-current', 'page')",
+            "screen.classList.toggle('is-active', active)",
+            "screen.setAttribute('aria-hidden', String(!active))",
+            "/api/customer/investment-wallet/funding-session",
+            "/api/customer/investment-wallet/fund",
+            "data-action=\"refresh-funding-session\"",
+            "data-form=\"invest-fund\"",
+            'name="sessionId" value="${session.id}"',
+            'name="senderName"',
+            'name="senderBank"',
+            'id="fundingCountdown"',
+            "loadFundingSession(true)",
+            "stopFundingTimer()",
+            "requirePin(form, data)",
+            'id="budgetCategoryPick"',
+            'list="budgetCategories"',
+            'data-form="budget"',
+            'data-action="edit-budget"',
+            "openSheet('budget-form', { editCategory: category",
+            "Update budget",
+            "budgetCategoryPick",
+            "profile-sheet",
+            "profile-section--photo",
+            "profile-section__title",
+            'data-form="profile"',
+            "alerts-sheet",
+            'data-action="read-notifications"',
+            "Mark read",
+            "card-visual--amex-blue",
+            "card-visual__wordmark",
+            "'AMEX'",
+            "msg--agent${isAuto ? ' msg--auto' : ' msg--human'}",
+            "msg msg--user",
+            "i-user-check",
+            "supportAssistant",
+            "supportAgent",
+            "supportHandoff",
+            "data-support-handoff",
+            "setSupportAttachment",
+            "supportChatFile",
+            "attachmentPayload",
+            "FileReader",
+        ):
+            self.assertIn(marker, app_js)
+        self.assertNotIn("Alerts come from your real account activity on this server.", app_js)
+
+        status, css, _ = raw_request(self.base, "GET", "/styles.css", opener=anon)
+        self.assertEqual(status, 200)
+        for marker in (
+            "body.screen-more .top { display: none; }",
+            ".tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); }",
+            "#screen-home.is-active",
+            "#screen-card.is-active",
+            ".funding-sheet",
+            ".funding-details",
+            ".funding-ref",
+            ".funding-countdown",
+            ".profile-section + .profile-section { border-top: 1px solid var(--line-soft); }",
+            ".sheet__title { overflow: visible; white-space: normal; overflow-wrap: anywhere; }",
+            ".alerts-sheet",
+            ".card-visual--amex.card-visual--amex-blue",
+            ".card-visual__wordmark",
+            ".support-chat-messages .msg--user { justify-self: end",
+            ".support-chat-messages .msg--agent { justify-self: start",
+            ".msg--human .msg-role",
+            ".composer-field { flex: 1 1 0; min-width: 0; }",
+            ".composer-attach",
+            ".chat-handoff-btn",
+            ".chat-fab { bottom: calc(90px + env(safe-area-inset-bottom, 0px)); }",
+        ):
+            self.assertIn(marker, css)
+
+        status, admin_js, _ = raw_request(self.base, "GET", "/admin.js", opener=anon)
+        self.assertEqual(status, 200)
+        for marker in (
+            "submitFundingDetails",
+            "state.accountCustomers = data.customers || []",
+            "toggle-account-group",
+            "autofill-account",
+            "data-form=\"autofill\"",
+            "Last year", "Last 3 years", "Last 5 years", "Last 10 years",
+            "transactionsCreated",
+            "ticket-thread--chat",
+            "ticketMacroPick",
+            "manage-macros",
+            "data-form=\"macro\"",
+            "id=\"ticketAttachment\"",
+            "submitTicket",
+        ):
+            self.assertIn(marker, admin_js)
+        status, admin_html, _ = self.admin().request("GET", "/admin")
+        self.assertEqual(status, 200)
+        for marker in (
+            'id="view-funding"', 'id="fundingDetailsForm"',
+            'data-form="funding-details"', 'id="manageMacrosBtn"',
+            'data-action="manage-macros"', 'id="supportCategoryFilter"',
+        ):
+            self.assertIn(marker, admin_html)
+
+        status, admin_css, _ = raw_request(self.base, "GET", "/admin.css", opener=anon)
+        self.assertEqual(status, 200)
+        for marker in (
+            ".funding-settings",
+            ".accounts-grouped .account-group-row",
+            ".ticket-thread--chat",
+            ".ticket-reply-tools",
+            ".ticket-attach-btn",
+            ".macro-list",
+        ):
+            self.assertIn(marker, admin_css)
+
+        status, i18n_js, _ = raw_request(self.base, "GET", "/i18n.js", opener=anon)
+        self.assertEqual(status, 200)
+        for key in (
+            "investFundPendingManual", "investIncludeReference",
+            "supportAssistant", "supportAgent", "supportHandoff",
+            "supportConnecting", "supportHandoffMessage", "supportHandoffFailed",
+            "supportAttachmentType", "supportAttachmentSize", "supportAttachmentRead",
+        ):
+            self.assertGreaterEqual(i18n_js.count(f"{key}:"), 6, key)
+        for phrase in (
+            "Payment: 'Pago'",
+            "Payment: 'Paiement'",
+            "Payment: 'Zahlung'",
+            "Payment: 'Thanh toán'",
+            "Payment: 'การชำระเงิน'",
+            "'Edit budget': 'Modificar el presupuesto'",
+            "'Edit budget': 'Modifier le budget'",
+            "'Edit budget': 'Budget bearbeiten'",
+            "'Edit budget': 'Sửa ngân sách'",
+            "'Edit budget': 'แก้ไขงบประมาณ'",
+            "'Talk to a person': 'Hablar con una persona'",
+            "'Talk to a person': 'Mit einer Person sprechen'",
+            "'Talk to a person': 'คุยกับเจ้าหน้าที่'",
+            "'Profile photo': 'Foto de perfil'",
+            "'No category budgets yet.': 'Aucun budget par catégorie pour le moment.'",
+        ):
+            self.assertIn(phrase, i18n_js)
+
+    def test_admin_accounts_grouping_and_auto_fill(self):
+        admin = self.admin()
+        customer = self.customer()
+
+        status, body, _ = customer.request("GET", "/api/admin/accounts")
+        self.assertEqual(status, 403, body)
+
+        status, body, _ = admin.request("GET", "/api/admin/accounts")
+        self.assertEqual(status, 200, body)
+        accounts = body["accounts"]
+        groups = body["customers"]
+        self.assertEqual(len(accounts), 5)
+        self.assertEqual(len(groups), 2)
+        self.assertEqual(sum(g["accountCount"] for g in groups), len(accounts))
+        alex_group = next(g for g in groups if g["userId"] == self.alex_id)
+        priya_group = next(g for g in groups if g["userId"] == self.priya_id)
+        self.assertEqual(alex_group["ownerEmail"], "alex@futurebank.test")
+        self.assertEqual(alex_group["accountCount"], 3)
+        self.assertEqual(priya_group["accountCount"], 2)
+        self.assertEqual(
+            alex_group["totalBalanceCents"],
+            sum(a["balanceCents"] for a in alex_group["accounts"]),
+        )
+        by_name = {a["name"]: a for a in alex_group["accounts"]}
+        checking = by_name["Everyday Checking"]
+        savings = by_name["Savings"]
+
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/accounts/{checking['id']}/auto-fill", {"years": 2}
+        )
+        self.assertEqual(status, 400, body)
+        self.assertIn("1, 3, 5 or 10", body["error"])
+        status, body, _ = customer.request(
+            "POST", f"/api/admin/accounts/{checking['id']}/auto-fill", {"years": 1}
+        )
+        self.assertEqual(status, 403, body)
+        status, body, _ = admin.request(
+            "POST", "/api/admin/accounts/999999/auto-fill", {"years": 1}
+        )
+        self.assertEqual(status, 404, body)
+
+        # Close the original savings account so auto-fill has to open a new one.
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/accounts/{savings['id']}/status", {"status": "closed"}
+        )
+        self.assertEqual(status, 200, body)
+        conn = sqlite3.connect(self.db_path)
+        try:
+            before_txns = conn.execute(
+                "SELECT COUNT(*) FROM transactions WHERE account_id = ?",
+                (checking["id"],),
+            ).fetchone()[0]
+            before_balance = conn.execute(
+                "SELECT balance_cents FROM accounts WHERE id = ?", (checking["id"],)
+            ).fetchone()[0]
+        finally:
+            conn.close()
+
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/accounts/{checking['id']}/auto-fill", {"years": 3}
+        )
+        self.assertEqual(status, 200, body)
+        self.assertTrue(body["ok"])
+        self.assertEqual(body["years"], 3)
+        self.assertEqual(body["transactionsCreated"], 36 + 3 * 14)
+        self.assertEqual(body["cardsCreated"], 1)
+        self.assertEqual(body["accountsCreated"], 1)
+        self.assertEqual(body["plansCreated"], 1)
+        self.assertEqual(body["accountId"], checking["id"])
+        self.assertEqual(body["account"]["id"], checking["id"])
+
+        from datetime import datetime, timedelta, timezone
+        now = datetime.now(timezone.utc)
+        conn = sqlite3.connect(self.db_path)
+        try:
+            txn_count = conn.execute(
+                "SELECT COUNT(*) FROM transactions WHERE account_id = ?",
+                (checking["id"],),
+            ).fetchone()[0]
+            self.assertGreaterEqual(txn_count, before_txns + body["transactionsCreated"])
+            occurred = [
+                row[0] for row in conn.execute(
+                    "SELECT occurred_at FROM transactions WHERE account_id = ? AND created_by = ?",
+                    (checking["id"], self.admin_id),
+                )
+            ]
+            self.assertTrue(occurred)
+            for stamp in occurred:
+                when = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+                self.assertLessEqual(when, now + timedelta(minutes=5))
+                self.assertGreaterEqual(when, now - timedelta(days=3 * 365 + 5))
+            balance = conn.execute(
+                "SELECT balance_cents FROM accounts WHERE id = ?", (checking["id"],)
+            ).fetchone()[0]
+            self.assertNotEqual(balance, before_balance)
+            active_cards = conn.execute(
+                "SELECT COUNT(*) FROM accounts WHERE user_id = ? AND type = 'card' AND status != 'closed'",
+                (self.alex_id,),
+            ).fetchone()[0]
+            self.assertEqual(active_cards, 2)
+            active_savings = conn.execute(
+                "SELECT COUNT(*) FROM accounts WHERE user_id = ? AND type = 'savings' AND status != 'closed'",
+                (self.alex_id,),
+            ).fetchone()[0]
+            self.assertEqual(active_savings, 1)
+            active_plans = conn.execute(
+                "SELECT COUNT(*) FROM investments WHERE user_id = ? AND status = 'active'",
+                (self.alex_id,),
+            ).fetchone()[0]
+            self.assertEqual(active_plans, 1)
+            self.assertEqual(
+                conn.execute("SELECT COUNT(*) FROM investment_plans").fetchone()[0], 2
+            )
+        finally:
+            conn.close()
+
+        status, body, _ = admin.request("GET", "/api/admin/accounts")
+        self.assertEqual(status, 200, body)
+        alex_group = next(g for g in body["customers"] if g["userId"] == self.alex_id)
+        self.assertEqual(alex_group["accountCount"], 5)
+        self.assertTrue(any(
+            a["name"] == "High-Yield Savings" and a["status"] == "active"
+            for a in alex_group["accounts"]
+        ))
+
+    def test_support_chat_upgrades_attachments_auto_reply_handoff_and_macros(self):
+        customer = self.customer()
+        admin = self.admin()
+        png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl2n0sAAAAASUVORK5CYII="
+
+        status, body, _ = customer.request(
+            "POST", "/api/customer/support",
+            {
+                "subject": "Why is my transfer still pending?",
+                "body": "My transfer is still pending after an hour.",
+                "category": "transfers",
+                "attachment": {"name": "screenshot.png", "mime": "image/png", "data": png},
+            },
+        )
+        self.assertEqual(status, 201, body)
+        ticket = body["ticket"]
+        ticket_id = ticket["id"]
+        self.assertEqual(len(ticket["messages"]), 2)
+        self.assertEqual(ticket["messages"][0]["attachment"]["name"], "screenshot.png")
+        self.assertEqual(ticket["messages"][0]["attachment"]["mime"], "image/png")
+        self.assertTrue(ticket["messages"][0]["attachment"]["dataUrl"].startswith("data:image/png;base64,"))
+        auto_reply = ticket["messages"][1]
+        self.assertEqual(auto_reply["author"], "support")
+        self.assertTrue(auto_reply["auto"])
+        self.assertIn("processing step", auto_reply["body"])
+        self.assertIsNone(auto_reply["attachment"])
+        self.assertFalse(ticket["humanRequested"])
+
+        status, body, _ = admin.request("GET", "/api/admin/support")
+        self.assertEqual(status, 200, body)
+        inbox = next(t for t in body["tickets"] if t["id"] == ticket_id)
+        self.assertEqual(inbox["messages"][0]["attachment"]["name"], "screenshot.png")
+        self.assertTrue(inbox["messages"][1]["auto"])
+        self.assertFalse(inbox["humanRequested"])
+
+        # Attachment validation: type, encoding and size.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/support",
+            {
+                "subject": "Bad file", "body": "Check this", "category": "other",
+                "attachment": {"name": "note.txt", "mime": "text/plain", "data": "data:text/plain;base64,aGk="},
+            },
+        )
+        self.assertEqual(status, 400, body)
+        self.assertIn("JPEG", body["error"])
+        status, body, _ = customer.request(
+            "POST", "/api/customer/support",
+            {
+                "subject": "Bad file", "body": "Check this", "category": "other",
+                "attachment": {"name": "broken.png", "mime": "image/png", "data": "not base64!"},
+            },
+        )
+        self.assertEqual(status, 400, body)
+        self.assertIn("could not be read", body["error"])
+        too_large = "A" * 2_000_004
+        status, body, _ = customer.request(
+            "POST", "/api/customer/support",
+            {
+                "subject": "Huge file", "body": "Check this", "category": "other",
+                "attachment": {"name": "large.png", "mime": "image/png", "data": too_large},
+            },
+        )
+        self.assertEqual(status, 413, body)
+        self.assertIn("1.5 MB", body["error"])
+
+        # Explicit human hand-off is idempotent and switches off the assistant.
+        status, body, _ = customer.request(
+            "POST", f"/api/customer/support/{ticket_id}/handoff", {}
+        )
+        self.assertEqual(status, 200, body)
+        handed = body["ticket"]
+        self.assertTrue(handed["humanRequested"])
+        self.assertEqual(len(handed["messages"]), 3)
+        self.assertTrue(handed["messages"][-1]["auto"])
+        self.assertIn("customer care team", handed["messages"][-1]["body"])
+        status, body, _ = customer.request(
+            "POST", f"/api/customer/support/{ticket_id}/handoff", {}
+        )
+        self.assertEqual(status, 200, body)
+        self.assertEqual(len(body["ticket"]["messages"]), 3)
+
+        status, body, _ = customer.request(
+            "POST", f"/api/customer/support/{ticket_id}/messages",
+            {"body": "Here is the reference you asked for."},
+        )
+        self.assertEqual(status, 201, body)
+        self.assertEqual(len(body["ticket"]["messages"]), 4)
+        self.assertEqual(body["ticket"]["messages"][-1]["author"], "customer")
+        self.assertEqual(body["ticket"]["messages"][-1]["body"], "Here is the reference you asked for.")
+
+        # Saved reply macros are seeded and admin-only CRUD works.
+        status, body, _ = customer.request("GET", "/api/admin/support/macros")
+        self.assertEqual(status, 403, body)
+        status, body, _ = admin.request("GET", "/api/admin/support/macros")
+        self.assertEqual(status, 200, body)
+        self.assertGreaterEqual(len(body["macros"]), 4)
+        self.assertIn("Greeting", {m["title"] for m in body["macros"]})
+        status, body, _ = admin.request(
+            "POST", "/api/admin/support/macros", {"title": "  ", "body": "Text"}
+        )
+        self.assertEqual(status, 400, body)
+        status, body, _ = admin.request(
+            "POST", "/api/admin/support/macros",
+            {"title": "Follow up", "body": "We are following up on your request."},
+        )
+        self.assertEqual(status, 201, body)
+        macro_id = body["macro"]["id"]
+        status, body, _ = admin.request(
+            "PATCH", f"/api/admin/support/macros/{macro_id}",
+            {"title": "Follow up v2", "body": "Following up again."},
+        )
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["macro"]["title"], "Follow up v2")
+        status, body, _ = admin.request("GET", "/api/admin/support/macros")
+        self.assertIn(macro_id, {m["id"] for m in body["macros"]})
+        status, body, _ = admin.request("DELETE", f"/api/admin/support/macros/{macro_id}")
+        self.assertEqual(status, 200, body)
+        status, body, _ = admin.request("DELETE", f"/api/admin/support/macros/{macro_id}")
+        self.assertEqual(status, 404, body)
+
+        # Admin replies can carry attachments and are marked as human replies.
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/support/{ticket_id}/reply",
+            {
+                "reply": "Here is your receipt.",
+                "status": "answered",
+                "attachment": {"name": "receipt.png", "mime": "image/png", "data": png},
+            },
+        )
+        self.assertEqual(status, 200, body)
+        last = body["ticket"]["messages"][-1]
+        self.assertEqual(last["author"], "support")
+        self.assertFalse(last["auto"])
+        self.assertEqual(last["body"], "Here is your receipt.")
+        self.assertEqual(last["attachment"]["name"], "receipt.png")
+        self.assertEqual(last["attachment"]["mime"], "image/png")
+        self.assertTrue(last["attachment"]["dataUrl"].startswith("data:image/png;base64,"))
+
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/support/{ticket_id}/reply",
+            {
+                "reply": "", "status": "answered",
+                "attachment": {"name": "bad.txt", "mime": "text/plain", "data": "aGk="},
+            },
+        )
+        self.assertEqual(status, 400, body)
+
+        status, body, _ = customer.request("GET", "/api/customer/support")
+        self.assertEqual(status, 200, body)
+        listed = next(t for t in body["tickets"] if t["id"] == ticket_id)
+        self.assertFalse(listed["messages"][-1]["auto"])
+        self.assertEqual(listed["messages"][-1]["attachment"]["name"], "receipt.png")
+        self.assertTrue(listed["humanRequested"])
+
+    def test_manual_funding_and_support_chat_migration_schema(self):
+        conn = sqlite3.connect(self.db_path)
+        try:
+            tables = {
+                row[0] for row in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                )
+            }
+            for table in (
+                "investment_funding_details", "investment_funding_sessions", "support_macros",
+            ):
+                self.assertIn(table, tables)
+
+            details = conn.execute(
+                "SELECT id, bank_name, account_holder, account_number, routing_number, "
+                "swift_code, instructions FROM investment_funding_details"
+            ).fetchall()
+            self.assertEqual(len(details), 1)
+            self.assertEqual(details[0][0], 1)
+            self.assertTrue(details[0][1])
+            self.assertTrue(details[0][2])
+            self.assertTrue(details[0][3])
+            self.assertTrue(details[0][4])
+            self.assertTrue(details[0][5])
+            self.assertIn("processing", details[0][6].lower())
+
+            session_cols = {
+                row[1]: row for row in conn.execute(
+                    "PRAGMA table_info(investment_funding_sessions)"
+                )
+            }
+            for name in ("id", "user_id", "reference", "status", "expires_at", "created_at", "used_at"):
+                self.assertIn(name, session_cols)
+            transfer_cols = {
+                row[1]: row for row in conn.execute("PRAGMA table_info(investment_transfers)")
+            }
+            for name in (
+                "account_id", "funding_session_id", "sender_name", "sender_bank",
+                "reference", "decision_token",
+            ):
+                self.assertIn(name, transfer_cols)
+            self.assertEqual(int(transfer_cols["account_id"][3]), 0)
+            index_sql = conn.execute(
+                "SELECT sql FROM sqlite_master WHERE type = 'index' "
+                "AND name = 'idx_investment_transfers_funding_session'"
+            ).fetchone()[0]
+            self.assertIn("UNIQUE", index_sql.upper())
+            self.assertIn("WHERE funding_session_id IS NOT NULL", index_sql)
+
+            for table, expected in (
+                ("support_messages", ("human_requested", "attachment_name", "attachment_mime", "attachment_data")),
+                ("support_replies", ("is_auto", "attachment_name", "attachment_mime", "attachment_data")),
+            ):
+                cols = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
+                for name in expected:
+                    self.assertIn(name, cols)
+            macros = conn.execute("SELECT title FROM support_macros ORDER BY id").fetchall()
+            self.assertEqual(len(macros), 4)
+            self.assertIn(("Greeting",), macros)
+        finally:
+            conn.close()
+
     def test_concurrent_approval_of_same_request_applies_once(self):
         customer = self.customer()
         admin1 = self.admin()
@@ -1547,6 +2133,654 @@ class WorkerFeatureTests(WorkerHarness):
             self.assertEqual(seeded_faqs, 16)
             mode = conn.execute("PRAGMA journal_mode").fetchone()[0]
             self.assertEqual(str(mode).lower(), "delete")
+        finally:
+            conn.close()
+
+
+    def assert_clean_copy(self, text):
+        lower = str(text or "").lower()
+        for word in BANNED_CUSTOMER_WORDS:
+            self.assertNotIn(word, lower, f"banned customer word {word!r} in: {text!r}")
+
+    def assert_customer_wallet_clean(self, data):
+        for item in data.get("notifications", []):
+            self.assert_clean_copy(item.get("title"))
+            self.assert_clean_copy(item.get("body"))
+        for item in data.get("investments", {}).get("transfers", []):
+            self.assert_clean_copy(item.get("status"))
+
+    def test_investment_plans_seed_and_admin_crud(self):
+        admin = self.admin()
+        customer = self.customer()
+
+        status, body, _ = admin.request("GET", "/api/admin/investment-plans")
+        self.assertEqual(status, 200, body)
+        plans = {p["name"]: p for p in body["plans"]}
+        self.assertEqual(plans["Starter"]["investCents"], 100_000)
+        self.assertEqual(plans["Starter"]["payoutCents"], 500_000)
+        self.assertEqual(plans["Starter"]["termDays"], 30)
+        self.assertEqual(plans["Plus"]["investCents"], 1_000_000)
+        self.assertEqual(plans["Plus"]["payoutCents"], 5_000_000)
+        self.assertEqual(plans["Plus"]["termDays"], 60)
+
+        status, body, _ = customer.request("GET", "/api/admin/investment-plans")
+        self.assertEqual(status, 403, body)
+
+        status, body, _ = admin.request(
+            "POST", "/api/admin/investment-plans",
+            {"name": "Growth", "tagline": "Longer horizon, bigger payout.", "investCents": 250_000,
+             "payoutCents": 1_250_000, "termDays": 90, "accent": "violet", "enabled": True,
+             "sortOrder": 30},
+        )
+        self.assertEqual(status, 201, body)
+        growth = body["plan"]
+        self.assertEqual(growth["name"], "Growth")
+        self.assertEqual(growth["investCents"], 250_000)
+        self.assertEqual(growth["enabled"], True)
+
+        status, body, _ = admin.request(
+            "POST", "/api/admin/investment-plans",
+            {"name": "growth", "investCents": 100_000, "payoutCents": 500_000, "termDays": 30},
+        )
+        self.assertEqual(status, 409, body)
+
+        status, body, _ = admin.request(
+            "POST", "/api/admin/investment-plans",
+            {"name": "Bad Payout", "investCents": 100_000, "payoutCents": 50_000, "termDays": 30},
+        )
+        self.assertEqual(status, 400, body)
+
+        status, body, _ = admin.request(
+            "PATCH", f"/api/admin/investment-plans/{growth['id']}",
+            {"enabled": False, "tagline": "Temporarily closed."},
+        )
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["plan"]["enabled"], False)
+        self.assertEqual(body["plan"]["tagline"], "Temporarily closed.")
+
+        data = self.overview(customer)
+        visible = {p["name"] for p in data["investments"]["plans"]}
+        self.assertEqual(visible, {"Starter", "Plus"})
+        self.assertEqual(data["investments"]["wallet"]["balanceCents"], 0)
+        self.assertEqual(data["investments"]["wallet"]["availableCents"], 0)
+        self.assertEqual(data["investments"]["investments"], [])
+        self.assertEqual(data["investments"]["transfers"], [])
+
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investments", {"planId": growth["id"], "pin": "5678"}
+        )
+        self.assertEqual(status, 400, body)
+        self.assertIn("not available", body["error"])
+
+        status, body, _ = admin.request("GET", "/api/admin/overview")
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["stats"]["pendingInvestments"], 0)
+
+        status, body, _ = admin.request("DELETE", f"/api/admin/investment-plans/{growth['id']}")
+        self.assertEqual(status, 200, body)
+        status, body, _ = admin.request("GET", "/api/admin/investment-plans")
+        self.assertNotIn("Growth", {p["name"] for p in body["plans"]})
+        status, body, _ = admin.request("DELETE", f"/api/admin/investment-plans/{growth['id']}")
+        self.assertEqual(status, 404, body)
+
+    def test_wallet_requests_processing_cancel_and_withdraw(self):
+        admin = self.admin()
+        customer = self.customer()
+        data = self.overview(customer)
+        checking = self.find_account(data, "Everyday Checking")
+        savings = self.find_account(data, "Savings")
+        checking_start = checking["balanceCents"]
+        savings_start = savings["balanceCents"]
+        txn_count = len(data["transactions"])
+
+        # Admin-managed bank details are seeded and editable through the UI API.
+        status, body, _ = admin.request("GET", "/api/admin/investment-funding-details")
+        self.assertEqual(status, 200, body)
+        defaults = body["details"]
+        self.assertTrue(defaults["bankName"])
+        self.assertTrue(defaults["accountHolder"])
+        self.assertTrue(defaults["accountNumber"])
+        self.assertTrue(defaults["routingNumber"])
+        self.assertIn("instructions", defaults)
+        status, body, _ = customer.request("GET", "/api/admin/investment-funding-details")
+        self.assertEqual(status, 403, body)
+
+        status, body, _ = admin.request(
+            "PATCH", "/api/admin/investment-funding-details", {"bankName": "   "}
+        )
+        self.assertEqual(status, 400, body)
+        self.assertIn("Bank name", body["error"])
+        status, body, _ = admin.request(
+            "PATCH", "/api/admin/investment-funding-details",
+            {
+                "bankName": "Harbor National Bank",
+                "accountHolder": "Futurebank Investment Clearing",
+                "accountNumber": "9988776655",
+                "routingNumber": "011000138",
+                "swiftCode": "HARBUS33",
+                "instructions": "Send the transfer and include your reference.",
+            },
+        )
+        self.assertEqual(status, 200, body)
+        details = body["details"]
+        self.assertEqual(details["bankName"], "Harbor National Bank")
+        self.assertEqual(details["accountNumber"], "9988776655")
+        self.assertEqual(details["routingNumber"], "011000138")
+        status, body, _ = admin.request("GET", "/api/admin/investment-funding")
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["details"]["bankName"], "Harbor National Bank")
+
+        # Opening Add funds creates a reusable 10-minute reference.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/funding-session", {}
+        )
+        self.assertEqual(status, 201, body)
+        session = body["session"]
+        self.assertEqual(session["status"], "active")
+        self.assertEqual(body["details"]["bankName"], "Harbor National Bank")
+        self.assertTrue(body["serverNow"])
+        self.assertEqual(session["reference"], session["reference"].upper())
+        from datetime import datetime
+        created = datetime.fromisoformat(session["createdAt"].replace("Z", "+00:00"))
+        expires = datetime.fromisoformat(session["expiresAt"].replace("Z", "+00:00"))
+        self.assertEqual(round((expires - created).total_seconds()), 600)
+
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/funding-session", {}
+        )
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["session"]["id"], session["id"])
+        self.assertEqual(body["session"]["reference"], session["reference"])
+
+        # Refresh expires the old reference and issues a new one.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/funding-session", {"refresh": True}
+        )
+        self.assertEqual(status, 201, body)
+        refreshed = body["session"]
+        self.assertNotEqual(refreshed["id"], session["id"])
+        self.assertNotEqual(refreshed["reference"], session["reference"])
+
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/fund",
+            {
+                "sessionId": session["id"], "amountCents": 50_000,
+                "senderName": "Alex Morgan", "senderBank": "Harbor National Bank", "pin": "5678",
+            },
+        )
+        self.assertEqual(status, 400, body)
+        self.assertIn("expired", body["error"].lower())
+
+        # Validation: sender details, amount, PIN, ownership and expiry.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/fund",
+            {
+                "sessionId": refreshed["id"], "amountCents": 50_000,
+                "senderName": "Alex Morgan", "senderBank": "Harbor National Bank", "pin": "0000",
+            },
+        )
+        self.assertEqual(status, 401, body)
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/fund",
+            {
+                "sessionId": refreshed["id"], "amountCents": 500,
+                "senderName": "Alex Morgan", "senderBank": "Harbor National Bank", "pin": "5678",
+            },
+        )
+        self.assertEqual(status, 400, body)
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/fund",
+            {
+                "sessionId": refreshed["id"], "amountCents": 50_000,
+                "senderName": "", "senderBank": "Harbor National Bank", "pin": "5678",
+            },
+        )
+        self.assertEqual(status, 400, body)
+        self.assertIn("Sender name", body["error"])
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/fund",
+            {
+                "sessionId": refreshed["id"], "amountCents": 50_000,
+                "senderName": "Alex Morgan", "senderBank": " ", "pin": "5678",
+            },
+        )
+        self.assertEqual(status, 400, body)
+        self.assertIn("Sender bank", body["error"])
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/fund",
+            {
+                "sessionId": 999999, "amountCents": 50_000,
+                "senderName": "Alex Morgan", "senderBank": "Harbor National Bank", "pin": "5678",
+            },
+        )
+        self.assertEqual(status, 404, body)
+
+        # Expired active sessions are rejected until the customer refreshes.
+        conn = sqlite3.connect(self.db_path)
+        try:
+            conn.execute(
+                "UPDATE investment_funding_sessions SET expires_at = '2020-01-01T00:00:00Z' "
+                "WHERE id = ?",
+                (refreshed["id"],),
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/fund",
+            {
+                "sessionId": refreshed["id"], "amountCents": 250_000,
+                "senderName": "Alex Morgan", "senderBank": "Harbor National Bank", "pin": "5678",
+            },
+        )
+        self.assertEqual(status, 400, body)
+        self.assertIn("expired", body["error"].lower())
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/funding-session", {}
+        )
+        self.assertEqual(status, 201, body)
+        active = body["session"]
+        self.assertNotEqual(active["id"], refreshed["id"])
+
+        # Submit a manual transfer: pending, wallet untouched, accounts untouched.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/fund",
+            {
+                "sessionId": active["id"], "amountCents": 250_000,
+                "senderName": "Alex Morgan", "senderBank": "Harbor National Bank", "pin": "5678",
+            },
+        )
+        self.assertEqual(status, 201, body)
+        transfer = body["transfer"]
+        self.assertEqual(transfer["status"], "pending")
+        self.assertIsNone(transfer["accountId"])
+        self.assertEqual(transfer["senderName"], "Alex Morgan")
+        self.assertEqual(transfer["senderBank"], "Harbor National Bank")
+        self.assertEqual(transfer["reference"], active["reference"])
+        self.assertEqual(transfer["fundingSessionId"], active["id"])
+        self.assertEqual(body["wallet"]["balanceCents"], 0)
+        self.assertEqual(body["wallet"]["pendingDepositCents"], 250_000)
+        data = self.overview(customer)
+        self.assertEqual(self.find_account(data, "Everyday Checking")["balanceCents"], checking_start)
+        self.assertEqual(self.find_account(data, "Everyday Checking")["heldCents"], 0)
+        self.assertEqual(self.find_account(data, "Savings")["balanceCents"], savings_start)
+        self.assertEqual(len(data["transactions"]), txn_count)
+        self.assert_customer_wallet_clean(data)
+
+        # A funding reference can only be submitted once.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/fund",
+            {
+                "sessionId": active["id"], "amountCents": 50_000,
+                "senderName": "Alex Morgan", "senderBank": "Harbor National Bank", "pin": "5678",
+            },
+        )
+        self.assertEqual(status, 400, body)
+        self.assertIn("already been used", body["error"].lower())
+
+        # Customer cancels before processing: balances stay unchanged.
+        status, body, _ = customer.request(
+            "POST", f"/api/customer/investment-wallet/transfers/{transfer['id']}/cancel", {}
+        )
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["transfer"]["status"], "cancelled")
+        data = self.overview(customer)
+        self.assertEqual(data["investments"]["wallet"]["balanceCents"], 0)
+        self.assertEqual(data["investments"]["wallet"]["pendingDepositCents"], 0)
+        self.assertEqual(self.find_account(data, "Everyday Checking")["balanceCents"], checking_start)
+        self.assertEqual(self.find_account(data, "Everyday Checking")["heldCents"], 0)
+        self.assertEqual(len(data["transactions"]), txn_count)
+
+        # Submit using the reference string, then the back office declines:
+        # no checking, savings or wallet balance moves.
+        def new_reference():
+            status, body, _ = customer.request(
+                "POST", "/api/customer/investment-wallet/funding-session", {"refresh": True}
+            )
+            self.assertEqual(status, 201, body)
+            return body["session"]
+
+        declined_session = new_reference()
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/fund",
+            {
+                "reference": declined_session["reference"], "amountCents": 100_000,
+                "senderName": "Alex Morgan", "senderBank": "Harbor National Bank", "pin": "5678",
+            },
+        )
+        self.assertEqual(status, 201, body)
+        declined_id = body["transfer"]["id"]
+        status, listing, _ = admin.request("GET", "/api/admin/investment-transfers")
+        self.assertEqual(status, 200, listing)
+        listed = next(t for t in listing["transfers"] if t["id"] == declined_id)
+        self.assertEqual(listed["accountId"], None)
+        self.assertEqual(listed["reference"], declined_session["reference"])
+        self.assertEqual(listed["senderName"], "Alex Morgan")
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/investment-transfers/{declined_id}", {"action": "decline"}
+        )
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["transfer"]["status"], "declined")
+        data = self.overview(customer)
+        self.assertEqual(self.find_account(data, "Everyday Checking")["balanceCents"], checking_start)
+        self.assertEqual(self.find_account(data, "Savings")["balanceCents"], savings_start)
+        self.assertEqual(data["investments"]["wallet"]["balanceCents"], 0)
+        self.assertEqual(data["investments"]["wallet"]["pendingDepositCents"], 0)
+        self.assertEqual(len(data["transactions"]), txn_count)
+        self.assert_customer_wallet_clean(data)
+
+        # Complete a $2,500 manual transfer: only the investment wallet is credited.
+        funded_session = new_reference()
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/fund",
+            {
+                "sessionId": funded_session["id"], "amountCents": 250_000,
+                "senderName": "Alex Morgan", "senderBank": "Harbor National Bank", "pin": "5678",
+            },
+        )
+        self.assertEqual(status, 201, body)
+        funded_id = body["transfer"]["id"]
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/investment-transfers/{funded_id}", {"action": "approve"}
+        )
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["transfer"]["status"], "completed")
+        data = self.overview(customer)
+        checking_funded = self.find_account(data, "Everyday Checking")
+        self.assertEqual(checking_funded["balanceCents"], checking_start)
+        self.assertEqual(checking_funded["heldCents"], 0)
+        self.assertEqual(self.find_account(data, "Savings")["balanceCents"], savings_start)
+        self.assertEqual(data["investments"]["wallet"]["balanceCents"], 250_000)
+        self.assertEqual(data["investments"]["wallet"]["availableCents"], 250_000)
+        self.assertEqual(len(data["transactions"]), txn_count)
+        self.assert_customer_wallet_clean(data)
+
+        # Second processing attempt is rejected.
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/investment-transfers/{funded_id}", {"action": "approve"}
+        )
+        self.assertEqual(status, 400, body)
+
+        # Withdrawal waits as pending and reserves the wallet amount.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/withdraw",
+            {"accountId": savings["id"], "amountCents": 50_000, "pin": "5678"},
+        )
+        self.assertEqual(status, 201, body)
+        withdraw = body["transfer"]
+        self.assertEqual(withdraw["direction"], "withdraw")
+        self.assertEqual(body["wallet"]["balanceCents"], 250_000)
+        self.assertEqual(body["wallet"]["availableCents"], 200_000)
+        self.assertEqual(body["wallet"]["pendingWithdrawalCents"], 50_000)
+
+        # Cannot withdraw beyond available wallet balance.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/withdraw",
+            {"accountId": savings["id"], "amountCents": 250_000, "pin": "5678"},
+        )
+        self.assertEqual(status, 400, body)
+
+        # Processing the withdrawal moves money to savings.
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/investment-transfers/{withdraw['id']}", {"action": "approve"}
+        )
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["transfer"]["status"], "completed")
+        data = self.overview(customer)
+        self.assertEqual(data["investments"]["wallet"]["balanceCents"], 200_000)
+        self.assertEqual(self.find_account(data, "Savings")["balanceCents"], savings_start + 50_000)
+
+        # A declined withdrawal leaves the wallet balance untouched.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/withdraw",
+            {"accountId": savings["id"], "amountCents": 100_000, "pin": "5678"},
+        )
+        self.assertEqual(status, 201, body)
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/investment-transfers/{body['transfer']['id']}", {"action": "decline"}
+        )
+        self.assertEqual(status, 200, body)
+        data = self.overview(customer)
+        self.assertEqual(data["investments"]["wallet"]["balanceCents"], 200_000)
+        self.assertEqual(data["investments"]["wallet"]["availableCents"], 200_000)
+        self.assert_customer_wallet_clean(data)
+
+        # Admin overview counts pending queues.
+        status, overview, _ = admin.request("GET", "/api/admin/overview")
+        self.assertEqual(status, 200, overview)
+        self.assertGreaterEqual(overview["stats"]["pendingInvestmentTransfers"], 0)
+        self.assertGreaterEqual(overview["stats"]["investmentWalletBalanceCents"], 200_000)
+
+    def test_investment_full_cycle_maturity_payout_and_concurrency(self):
+        admin = self.admin()
+        admin2 = self.admin()
+        customer = self.customer()
+        data = self.overview(customer)
+        checking = self.find_account(data, "Everyday Checking")
+        savings = self.find_account(data, "Savings")
+        plans = {p["name"]: p for p in data["investments"]["plans"]}
+
+        def fund_wallet(amount):
+            status, body, _ = customer.request(
+                "POST", "/api/customer/investment-wallet/funding-session", {}
+            )
+            self.assertIn(status, (200, 201), body)
+            status, body, _ = customer.request(
+                "POST", "/api/customer/investment-wallet/fund",
+                {
+                    "sessionId": body["session"]["id"], "amountCents": amount,
+                    "senderName": "Alex Morgan", "senderBank": "Meridian Trust Bank", "pin": "5678",
+                },
+            )
+            self.assertEqual(status, 201, body)
+            status, body, _ = admin.request(
+                "POST", f"/api/admin/investment-transfers/{body['transfer']['id']}", {"action": "approve"}
+            )
+            self.assertEqual(status, 200, body)
+
+        fund_wallet(200_000)  # $2,000 wallet via manual bank transfer
+
+        # Investing requires available wallet balance and the right PIN.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investments", {"planId": plans["Starter"]["id"], "pin": "0000"}
+        )
+        self.assertEqual(status, 401, body)
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investments", {"planId": plans["Plus"]["id"], "pin": "5678"}
+        )
+        self.assertEqual(status, 400, body)
+
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investments", {"planId": plans["Starter"]["id"], "pin": "5678"}
+        )
+        self.assertEqual(status, 201, body)
+        first = body["investment"]
+        self.assertEqual(first["status"], "pending")
+        self.assertEqual(first["investCents"], 100_000)
+        self.assertEqual(first["payoutCents"], 500_000)
+        self.assertEqual(body["wallet"]["pendingInvestmentCents"], 100_000)
+        self.assertEqual(body["wallet"]["availableCents"], 100_000)
+
+        # Second Starter is affordable while the first is pending; third is not.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investments", {"planId": plans["Starter"]["id"], "pin": "5678"}
+        )
+        self.assertEqual(status, 201, body)
+        second = body["investment"]
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investments", {"planId": plans["Starter"]["id"], "pin": "5678"}
+        )
+        self.assertEqual(status, 400, body)
+
+        # Customer cancels the second pending investment.
+        status, body, _ = customer.request(
+            "POST", f"/api/customer/investments/{second['id']}/cancel", {}
+        )
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["investment"]["status"], "cancelled")
+        self.assertEqual(body["wallet"]["pendingInvestmentCents"], 100_000)
+        self.assertEqual(body["wallet"]["availableCents"], 100_000)
+
+        # Admin activates the first investment.
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/investments/{first['id']}", {"action": "approve"}
+        )
+        self.assertEqual(status, 200, body)
+        active = body["investment"]
+        self.assertEqual(active["status"], "active")
+        self.assertTrue(active["startedAt"])
+        self.assertTrue(active["maturesAt"])
+        self.assertGreater(active["maturesAt"], active["startedAt"])
+        data = self.overview(customer)
+        self.assertEqual(data["investments"]["wallet"]["balanceCents"], 100_000)
+        self.assertEqual(data["investments"]["wallet"]["activeInvestCents"], 100_000)
+        self.assertEqual(data["investments"]["wallet"]["activePayoutCents"], 500_000)
+
+        # Payout before maturity is blocked.
+        status, body, _ = admin.request("POST", f"/api/admin/investments/{first['id']}/payout", {})
+        self.assertEqual(status, 400, body)
+        self.assertIn("maturity", body["error"].lower())
+
+        # Backdate maturity and release the payout into the investment wallet.
+        conn = sqlite3.connect(self.db_path)
+        try:
+            conn.execute("UPDATE investments SET matures_at = '2020-01-01T00:00:00Z' WHERE id = ?", (first["id"],))
+            conn.commit()
+        finally:
+            conn.close()
+        status, body, _ = admin.request("POST", f"/api/admin/investments/{first['id']}/payout", {})
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["investment"]["status"], "matured")
+        self.assertTrue(body["investment"]["maturedAt"])
+        data = self.overview(customer)
+        self.assertEqual(data["investments"]["wallet"]["balanceCents"], 600_000)
+        self.assertEqual(data["investments"]["wallet"]["availableCents"], 600_000)
+
+        status, body, _ = admin.request("POST", f"/api/admin/investments/{first['id']}/payout", {})
+        self.assertEqual(status, 400, body)
+
+        # Concurrent payout release applies exactly once.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investments", {"planId": plans["Starter"]["id"], "pin": "5678"}
+        )
+        self.assertEqual(status, 201, body)
+        third = body["investment"]
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/investments/{third['id']}", {"action": "approve"}
+        )
+        self.assertEqual(status, 200, body)
+        conn = sqlite3.connect(self.db_path)
+        try:
+            conn.execute("UPDATE investments SET matures_at = '2020-01-01T00:00:00Z' WHERE id = ?", (third["id"],))
+            conn.commit()
+        finally:
+            conn.close()
+        barrier = threading.Barrier(2)
+        results = [None, None]
+
+        def payout(index, client):
+            barrier.wait()
+            results[index] = client.request(
+                "POST", f"/api/admin/investments/{third['id']}/payout", {}
+            )
+
+        t1 = threading.Thread(target=payout, args=(0, admin))
+        t2 = threading.Thread(target=payout, args=(1, admin2))
+        t1.start()
+        t2.start()
+        t1.join(timeout=10)
+        t2.join(timeout=10)
+        self.assertFalse(t1.is_alive())
+        self.assertFalse(t2.is_alive())
+        self.assertEqual(sorted(r[0] for r in results), [200, 400], results)
+        data = self.overview(customer)
+        # 600,000 - 100,000 stake + 500,000 payout = 1,000,000.
+        self.assertEqual(data["investments"]["wallet"]["balanceCents"], 1_000_000)
+
+        # Plus plan: $10,000 becomes $50,000 at 60-day maturity.
+        fund_wallet(1_000_000)
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investments", {"planId": plans["Plus"]["id"], "pin": "5678"}
+        )
+        self.assertEqual(status, 201, body)
+        plus = body["investment"]
+        self.assertEqual(plus["investCents"], 1_000_000)
+        self.assertEqual(plus["payoutCents"], 5_000_000)
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/investments/{plus['id']}", {"action": "approve"}
+        )
+        self.assertEqual(status, 200, body)
+        active_plus = body["investment"]
+        from datetime import datetime, timezone
+        started = datetime.fromisoformat(active_plus["startedAt"].replace("Z", "+00:00"))
+        matures = datetime.fromisoformat(active_plus["maturesAt"].replace("Z", "+00:00"))
+        self.assertEqual(round((matures - started).total_seconds() / 86400), 60)
+        conn = sqlite3.connect(self.db_path)
+        try:
+            conn.execute("UPDATE investments SET matures_at = '2020-01-01T00:00:00Z' WHERE id = ?", (plus["id"],))
+            conn.commit()
+        finally:
+            conn.close()
+        status, body, _ = admin.request("POST", f"/api/admin/investments/{plus['id']}/payout", {})
+        self.assertEqual(status, 200, body)
+        data = self.overview(customer)
+        # 1,000,000 carried over + 1,000,000 new funding - 1,000,000 stake + 5,000,000 payout = 6,000,000.
+        self.assertEqual(data["investments"]["wallet"]["balanceCents"], 6_000_000)
+        self.assertEqual(data["investments"]["wallet"]["activePayoutCents"], 0)
+        self.assert_customer_wallet_clean(data)
+
+        # Admin decline of a pending investment leaves the wallet intact.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investments", {"planId": plans["Starter"]["id"], "pin": "5678"}
+        )
+        self.assertEqual(status, 201, body)
+        pending_id = body["investment"]["id"]
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/investments/{pending_id}", {"action": "decline"}
+        )
+        self.assertEqual(status, 200, body)
+        self.assertEqual(body["investment"]["status"], "declined")
+        data = self.overview(customer)
+        self.assertEqual(data["investments"]["wallet"]["balanceCents"], 6_000_000)
+        self.assert_customer_wallet_clean(data)
+
+        # Matured payout can be withdrawn back to checking.
+        status, body, _ = customer.request(
+            "POST", "/api/customer/investment-wallet/withdraw",
+            {"accountId": checking["id"], "amountCents": 500_000, "pin": "5678"},
+        )
+        self.assertEqual(status, 201, body)
+        status, body, _ = admin.request(
+            "POST", f"/api/admin/investment-transfers/{body['transfer']['id']}", {"action": "approve"}
+        )
+        self.assertEqual(status, 200, body)
+        data = self.overview(customer)
+        self.assertEqual(data["investments"]["wallet"]["balanceCents"], 5_500_000)
+
+    def test_investments_migration_tables_and_indexes(self):
+        conn = sqlite3.connect(self.db_path)
+        try:
+            tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+            for table in ("investment_plans", "investment_wallets", "investment_transfers", "investments"):
+                self.assertIn(table, tables)
+            plans = conn.execute(
+                "SELECT name, invest_cents, payout_cents, term_days FROM investment_plans ORDER BY sort_order"
+            ).fetchall()
+            self.assertEqual(plans, [
+                ("Starter", 100_000, 500_000, 30),
+                ("Plus", 1_000_000, 5_000_000, 60),
+            ])
+            for table in ("investment_transfers", "investments"):
+                cols = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+                self.assertIn("decision_token", cols)
+            indexes = {
+                r[0] for r in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name IN "
+                    "('investment_plans', 'investment_wallets', 'investment_transfers', 'investments')"
+                )
+            }
+            self.assertIn("idx_investment_plans_name", indexes)
+            self.assertIn("idx_investments_status", indexes)
         finally:
             conn.close()
 

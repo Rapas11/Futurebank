@@ -13,10 +13,10 @@ import { handleApi } from "./api.js";
 
 const STATIC_FILES = new Set([
   "styles.css", "app.js", "i18n.js", "auth.css", "auth.js",
-  "signup.js", "setup.js", "admin.css", "admin.js",
+  "signup.js", "setup.js", "admin.css", "admin.js", "home.css",
 ]);
 const PAGE_FILES = new Set([
-  "index.html", "login.html", "signup.html", "admin.html", "admin-setup.html",
+  "index.html", "login.html", "signup.html", "admin.html", "admin-setup.html", "home.html",
 ]);
 
 const MIME = {
@@ -306,9 +306,15 @@ async function handlePage(c) {
 
   if (path === "/" || path === "/index.html") {
     const user = await c.currentUser();
-    if (!user) return c.redirect("/login");
+    if (!user) return await c.serveFile("home.html");
     if (user.role === "admin") return c.redirect("/admin");
     return await c.serveFile("index.html");
+  }
+
+  if (path === "/home.html") {
+    const user = await c.currentUser();
+    if (user) return c.redirect(user.role === "admin" ? "/admin" : "/");
+    return await c.serveFile("home.html");
   }
 
   if (path === "/login") {

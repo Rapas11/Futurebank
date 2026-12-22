@@ -1133,6 +1133,16 @@ export function auditJson(row) {
   };
 }
 
+export function supportAttachmentJson(row) {
+  if (!row || !row.attachment_data) return null;
+  const mime = row.attachment_mime || "application/octet-stream";
+  return {
+    name: row.attachment_name || "attachment",
+    mime,
+    dataUrl: `data:${mime};base64,${row.attachment_data}`,
+  };
+}
+
 export function supportJson(row, replies = [], typingMap = null) {
   const customerRead = "customer_read_at" in row ? row.customer_read_at : null;
   const supportRead = "support_read_at" in row ? row.support_read_at : null;
@@ -1149,6 +1159,8 @@ export function supportJson(row, replies = [], typingMap = null) {
       body: row.body,
       createdAt: row.created_at,
       readAt: readAt("customer", row.created_at),
+      auto: false,
+      attachment: supportAttachmentJson(row),
     },
   ];
   for (const reply of replies) {
@@ -1157,6 +1169,8 @@ export function supportJson(row, replies = [], typingMap = null) {
       body: reply.body,
       createdAt: reply.created_at,
       readAt: readAt(reply.author, reply.created_at),
+      auto: Boolean(reply.is_auto),
+      attachment: supportAttachmentJson(reply),
     });
   }
   const isTyping = (author) => Boolean(typingMap && typingMap.has(`${row.id}:${author}`));
@@ -1172,6 +1186,7 @@ export function supportJson(row, replies = [], typingMap = null) {
     repliedAt: row.replied_at,
     customerReadAt: customerRead,
     supportReadAt: supportRead,
+    humanRequested: Boolean(row.human_requested),
     typing: {
       customer: isTyping("customer"),
       support: isTyping("support"),

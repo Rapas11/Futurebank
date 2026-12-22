@@ -54,6 +54,19 @@
     <symbol id="a-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
       <path d="M6 6l12 12M18 6 6 18"/>
     </symbol>
+    <symbol id="a-trend" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3.5 17.5 9 12l3.6 3.6L20.5 7.5"/>
+      <path d="M15 7.5h5.5V13"/>
+    </symbol>
+    <symbol id="a-wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h11.5A2.5 2.5 0 0 1 20 7.5v9a2.5 2.5 0 0 1-2.5 2.5H6a2.5 2.5 0 0 1-2.5-2.5v-9Z"/>
+      <path d="M3.5 9.5h17"/>
+      <path d="M15.5 13.5h2"/>
+    </symbol>
+    <symbol id="a-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="8.5"/>
+      <path d="M12 7.5V12l3 2"/>
+    </symbol>
   </svg>
 
   <div class="admin-shell">
@@ -92,6 +105,18 @@
         </button>
         <button class="nav-item" data-view="loans">
           <svg class="icon"><use href="#a-card"/></svg><span>Loans</span>
+        </button>
+        <button class="nav-item" data-view="investments">
+          <svg class="icon"><use href="#a-trend"/></svg><span>Investments</span>
+        </button>
+        <button class="nav-item" data-view="investment-wallet">
+          <svg class="icon"><use href="#a-wallet"/></svg><span>Investment wallet</span>
+        </button>
+        <button class="nav-item" data-view="funding">
+          <svg class="icon"><use href="#a-wallet"/></svg><span>Funding details</span>
+        </button>
+        <button class="nav-item" data-view="investment-plans">
+          <svg class="icon"><use href="#a-grid"/></svg><span>Investment plans</span>
         </button>
         <button class="nav-item" data-view="deposits">
           <svg class="icon"><use href="#a-camera"/></svg><span>Deposits</span>
@@ -268,6 +293,80 @@
           </section>
         </section>
 
+        <section class="view" id="view-investments">
+          <section class="card">
+            <header class="card__head">
+              <h2>Investments</h2>
+              <span class="muted-sm">Start a pending plan once ready, or release the payout at maturity</span>
+            </header>
+            <div class="table-wrap" id="investmentList"></div>
+          </section>
+        </section>
+
+        <section class="view" id="view-investment-wallet">
+          <section class="card">
+            <header class="card__head">
+              <h2>Investment wallet requests</h2>
+              <span class="muted-sm">Manual bank transfers credit the investment wallet only once marked complete</span>
+            </header>
+            <div class="table-wrap" id="investmentTransferList"></div>
+          </section>
+        </section>
+
+        <section class="view" id="view-funding">
+          <section class="card">
+            <header class="card__head">
+              <h2>Investment funding bank details</h2>
+              <span class="muted-sm">Shown to customers in Add funds with a 10-minute reference countdown</span>
+            </header>
+            <form class="form funding-settings" id="fundingDetailsForm" data-form="funding-details" novalidate>
+              <div class="form-grid">
+                <label class="field">
+                  <span>Bank name</span>
+                  <input name="bankName" maxlength="80" required>
+                </label>
+                <label class="field">
+                  <span>Account holder</span>
+                  <input name="accountHolder" maxlength="100" required>
+                </label>
+                <label class="field">
+                  <span>Account number</span>
+                  <input name="accountNumber" maxlength="40" required>
+                </label>
+                <label class="field">
+                  <span>Routing number</span>
+                  <input name="routingNumber" maxlength="40" required>
+                </label>
+                <label class="field">
+                  <span>SWIFT / BIC</span>
+                  <input name="swiftCode" maxlength="24">
+                </label>
+              </div>
+              <label class="field">
+                <span>Transfer instructions</span>
+                <textarea name="instructions" rows="4" maxlength="800"></textarea>
+              </label>
+              <p class="muted-sm" id="fundingDetailsMeta"></p>
+              <p class="form-error" role="alert" hidden></p>
+              <div class="form-actions">
+                <button class="btn btn--primary" type="submit">Save funding details</button>
+              </div>
+            </form>
+          </section>
+        </section>
+
+        <section class="view" id="view-investment-plans">
+          <section class="card">
+            <header class="card__head">
+              <h2>Investment plans</h2>
+              <button class="btn btn--primary" id="newPlanBtn" data-action="new-plan">
+                <svg class="icon"><use href="#a-plus"/></svg> New plan
+              </button>
+            </header>
+            <div class="table-wrap" id="investmentPlanList"></div>
+          </section>
+        </section>
+
         <section class="view" id="view-deposits">
           <section class="card">
             <header class="card__head">
@@ -294,6 +393,7 @@
                 <option value="fraud">Report fraud</option>
                 <option value="other">General</option>
               </select>
+              <button class="btn btn--ghost" id="manageMacrosBtn" type="button" data-action="manage-macros">Saved replies</button>
               <span class="muted-sm" id="supportSummary"></span>
             </div>
             <div class="table-wrap" id="supportList"></div>

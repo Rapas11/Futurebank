@@ -59,6 +59,10 @@
       <path d="M3.5 20.5h17"/>
       <path d="M6.5 20.5v-6M11.5 20.5V9M16.5 20.5v-4M21 20.5V4.5"/>
     </symbol>
+    <symbol id="i-trend" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3.5 17.5 9 12l3.6 3.6L20.5 7.5"/>
+      <path d="M15 7.5h5.5V13"/>
+    </symbol>
     <symbol id="i-tag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
       <path d="M11.6 3.5H20a.5.5 0 0 1 .5.5v8.4a1 1 0 0 1-.3.7l-8 8a1 1 0 0 1-1.4 0l-7.4-7.4a1 1 0 0 1 0-1.4l8-8a1 1 0 0 1 .8-.3Z"/>
       <circle cx="16.4" cy="7.6" r="1.4"/>
@@ -103,6 +107,14 @@
     <symbol id="i-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
       <path d="m21 3-8.5 18-2.2-7.3L3 11.5 21 3Z"/>
       <path d="M10.3 13.7 21 3"/>
+    </symbol>
+    <symbol id="i-paperclip" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m21 11.5-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.8 1.8 0 0 1-2.5-2.5l7.9-7.9"/>
+    </symbol>
+    <symbol id="i-user-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="9" cy="8" r="3.4"/>
+      <path d="M3.5 20a5.5 5.5 0 0 1 11 0"/>
+      <path d="m15.5 12 2.2 2.2 3.8-4.2"/>
     </symbol>
     <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
       <path d="M12 5v14M5 12h14"/>
@@ -229,17 +241,14 @@
       <button class="rail__item is-active" type="button" data-screen="home" aria-current="page">
         <svg class="icon"><use href="#i-home"/></svg><span>Home</span>
       </button>
+      <button class="rail__item" type="button" data-screen="card">
+        <svg class="icon"><use href="#i-card"/></svg><span>Card</span>
+      </button>
       <button class="rail__item" type="button" data-screen="pay">
-        <svg class="icon"><use href="#i-swap"/></svg><span>Pay &amp; transfer</span>
-      </button>
-      <button class="rail__item" type="button" data-screen="plan">
-        <svg class="icon"><use href="#i-chart"/></svg><span>Plan</span>
-      </button>
-      <button class="rail__item" type="button" data-screen="offers">
-        <svg class="icon"><use href="#i-tag"/></svg><span>Offers</span>
+        <svg class="icon"><use href="#i-swap"/></svg><span>Payment</span>
       </button>
       <button class="rail__item" type="button" data-screen="more">
-        <svg class="icon"><use href="#i-menu"/></svg><span>Profile &amp; settings</span>
+        <svg class="icon"><use href="#i-menu"/></svg><span>More</span>
       </button>
     </nav>
     <div class="rail__foot">
@@ -301,6 +310,22 @@
           <span>Borrow money</span>
         </button>
       </div>
+
+      <section class="invest-teaser" aria-labelledby="teaserTitle">
+        <div class="invest-teaser__copy">
+          <p class="invest-teaser__eyebrow">Futurebank Investments</p>
+          <h2 id="teaserTitle">Put your money to work</h2>
+          <p class="invest-teaser__sub">Starter from $1,000 → $5,000 in 30 days. Plus from $10,000 → $50,000 in 60 days.</p>
+          <div class="invest-teaser__meta">
+            <span>Wallet balance <strong class="amount" id="teaserWalletBalance">—</strong></span>
+            <span>Active plans <strong id="teaserActiveCount">0</strong></span>
+          </div>
+        </div>
+        <div class="invest-teaser__actions">
+          <button class="btn btn--light" type="button" data-screen="invest">View plans</button>
+          <button class="btn btn--ghost-light" type="button" data-sheet="invest-fund">Add funds</button>
+        </div>
+      </section>
 
       <section class="panel" aria-labelledby="accountsTitle">
         <div class="panel__head">
@@ -393,6 +418,67 @@
       </button>
     </section>
 
+    <section class="screen" id="screen-invest" aria-labelledby="investTitle">
+      <div class="screen__head">
+        <p class="eyebrow">Wealth</p>
+        <h1 id="investTitle">Investments</h1>
+        <p class="sub">Grow your money with fixed-term plans. Fund your investment wallet, choose a plan, and let it mature.</p>
+      </div>
+
+      <section class="invest-wallet" aria-labelledby="investWalletTitle">
+        <div class="invest-wallet__top">
+          <div>
+            <p class="invest-wallet__label" id="investWalletTitle">Investment wallet</p>
+            <p class="invest-wallet__bal amount" id="investWalletBalance">—</p>
+            <p class="invest-wallet__avail">Available to invest <span class="amount" id="investWalletAvailable">—</span></p>
+          </div>
+          <span class="invest-wallet__ic" aria-hidden="true"><svg class="icon"><use href="#i-wallet"/></svg></span>
+        </div>
+        <div class="invest-wallet__stats">
+          <div><span>Pending add funds</span><strong class="amount" id="investPendingDeposits">—</strong></div>
+          <div><span>Pending withdrawals</span><strong class="amount" id="investPendingWithdrawals">—</strong></div>
+          <div><span>Active invested</span><strong class="amount" id="investActiveInvested">—</strong></div>
+          <div><span>Projected payout</span><strong class="amount" id="investActivePayout">—</strong></div>
+        </div>
+        <div class="invest-wallet__actions">
+          <button class="btn btn--light" type="button" data-sheet="invest-fund">
+            <svg class="icon"><use href="#i-plus"/></svg>
+            Add funds
+          </button>
+          <button class="btn btn--ghost-light" type="button" data-sheet="invest-withdraw">
+            <svg class="icon"><use href="#i-swap"/></svg>
+            Withdraw
+          </button>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="investPlansTitle">
+        <div class="panel__head">
+          <h2 id="investPlansTitle">Investment plans</h2>
+          <span class="muted-sm">Fixed term</span>
+        </div>
+        <div class="plan-grid" id="investPlanList"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="investHoldingsTitle">
+        <div class="panel__head">
+          <h2 id="investHoldingsTitle">Your investments</h2>
+          <span class="muted-sm" id="investHoldingCount"></span>
+        </div>
+        <ul class="invest-list" id="investList"></ul>
+      </section>
+
+      <section class="panel" aria-labelledby="investWalletActivityTitle">
+        <div class="panel__head">
+          <h2 id="investWalletActivityTitle">Wallet activity</h2>
+          <span class="muted-sm" id="investTransferCount"></span>
+        </div>
+        <ul class="rows invest-transfer-list" id="investTransferList"></ul>
+      </section>
+
+      <p class="fine invest-disclaimer">Plan returns and terms are set by Futurebank. Payouts are added to your investment wallet once your plan reaches maturity and processing is complete.</p>
+    </section>
+
     <section class="screen" id="screen-plan" aria-labelledby="planTitle">
       <div class="screen__head">
         <p class="eyebrow" id="planEyebrow">This month</p>
@@ -443,27 +529,12 @@
       </section>
     </section>
 
-    <section class="screen" id="screen-offers" aria-labelledby="offersTitle">
+    <section class="screen" id="screen-card" aria-labelledby="cardTitle">
       <div class="screen__head">
-        <p class="eyebrow">Rewards</p>
-        <h1 id="offersTitle">Offers</h1>
-        <p class="sub">Activate merchant offers and redeem points for cash back.</p>
+        <p class="eyebrow">Your money</p>
+        <h1 id="cardTitle">Card</h1>
+        <p class="sub">View your card, manage your limit and lock it instantly if you need to.</p>
       </div>
-
-      <section class="rewards">
-        <p class="rewards__kicker">Futurebank Rewards</p>
-        <p class="rewards__pts"><strong class="amount" id="rewardsPoints">0</strong> points</p>
-        <p class="rewards__note">Worth about <span class="amount" id="rewardsValue">$0</span> in cash back</p>
-        <button class="btn btn--light" data-sheet="redeem">Redeem</button>
-      </section>
-
-      <section class="panel" aria-labelledby="offersListTitle">
-        <div class="panel__head">
-          <h2 id="offersListTitle">Cash back offers</h2>
-          <span class="muted-sm" id="offerCount"></span>
-        </div>
-        <ul class="offers" id="offerList"></ul>
-      </section>
 
       <section class="panel" id="cardPanel">
         <div class="panel__head">
@@ -471,6 +542,27 @@
           <span class="muted-sm" id="cardStatus"></span>
         </div>
         <div id="cardBody"><p class="empty">No card yet.</p></div>
+      </section>
+
+      <section class="panel" aria-labelledby="cardSupportTitle">
+        <div class="panel__head">
+          <h2 id="cardSupportTitle">Card help</h2>
+          <button class="link" type="button" data-sheet="card-request">New card</button>
+        </div>
+        <div class="quick" role="group" aria-label="Card actions">
+          <button type="button" data-sheet="card-request">
+            <span class="quick__ic"><svg class="icon"><use href="#i-card"/></svg></span>
+            <span>Request card</span>
+          </button>
+          <button type="button" data-sheet="pin">
+            <span class="quick__ic"><svg class="icon"><use href="#i-lock"/></svg></span>
+            <span>PIN</span>
+          </button>
+          <button type="button" data-sheet="support">
+            <span class="quick__ic"><svg class="icon"><use href="#i-headset"/></svg></span>
+            <span>Support</span>
+          </button>
+        </div>
       </section>
     </section>
 
@@ -507,9 +599,9 @@
                 <span class="tile-ic tint-teal"><svg class="icon"><use href="#i-shield"/></svg></span>
                 Security
               </button>
-              <button class="more-tile" type="button" data-screen="offers">
+              <button class="more-tile" type="button" data-screen="card">
                 <span class="tile-ic tint-indigo"><svg class="icon"><use href="#i-card"/></svg></span>
-                Cards
+                Card
               </button>
               <button class="more-tile" type="button" data-sheet="statements">
                 <span class="tile-ic tint-amber"><svg class="icon"><use href="#i-doc"/></svg></span>
@@ -536,6 +628,14 @@
               <button class="more-tile" type="button" data-sheet="loan">
                 <span class="tile-ic tint-amber"><svg class="icon"><use href="#i-receipt"/></svg></span>
                 Loans
+              </button>
+              <button class="more-tile" type="button" data-screen="invest">
+                <span class="tile-ic tint-emerald"><svg class="icon"><use href="#i-trend"/></svg></span>
+                Investments
+              </button>
+              <button class="more-tile" type="button" data-screen="plan">
+                <span class="tile-ic tint-slate"><svg class="icon"><use href="#i-chart"/></svg></span>
+                Plan &amp; budget
               </button>
               <button class="more-tile" type="button" data-sheet="alerts">
                 <span class="tile-ic tint-rose"><svg class="icon"><use href="#i-bell"/></svg></span>
@@ -614,7 +714,7 @@
             <svg class="icon"><use href="#i-logout"/></svg>
             Sign out
           </button>
-          <p class="about-line">Futurebank · Online banking demo</p>
+          <p class="about-line">Futurebank · Online banking</p>
         </div>
       </div>
     </section>
@@ -626,17 +726,13 @@
       <svg class="icon"><use href="#i-home"/></svg>
       <span>Home</span>
     </button>
+    <button class="tab" data-screen="card">
+      <svg class="icon"><use href="#i-card"/></svg>
+      <span>Card</span>
+    </button>
     <button class="tab" data-screen="pay">
       <svg class="icon"><use href="#i-swap"/></svg>
-      <span>Pay</span>
-    </button>
-    <button class="tab" data-screen="plan">
-      <svg class="icon"><use href="#i-chart"/></svg>
-      <span>Plan</span>
-    </button>
-    <button class="tab" data-screen="offers">
-      <svg class="icon"><use href="#i-tag"/></svg>
-      <span>Offers</span>
+      <span>Payment</span>
     </button>
     <button class="tab" data-screen="more">
       <svg class="icon"><use href="#i-menu"/></svg>
@@ -796,9 +892,16 @@
           <button type="button" data-support-quick>Card declined?</button>
           <button type="button" data-support-quick>Reset password?</button>
           <button type="button" data-support-quick>Deposit timing?</button>
+          <button type="button" class="chat-handoff-btn" id="supportHandoffBtn" data-support-handoff>Talk to a person</button>
         </div>
         <p class="support-chat-error form-error" id="supportChatError" role="alert" hidden></p>
+        <div class="composer-attachment" id="supportAttachPreview" hidden></div>
         <form class="composer" id="supportChatForm" autocomplete="off" novalidate>
+          <label class="composer-attach" for="supportChatFile" title="Attach a file">
+            <span class="sr-only">Attach a file</span>
+            <svg class="icon" aria-hidden="true"><use href="#i-paperclip"/></svg>
+            <input id="supportChatFile" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" hidden>
+          </label>
           <label class="composer-field">
             <span class="sr-only">Message</span>
             <input id="supportChatInput" type="text" placeholder="Type your message…" maxlength="2000">

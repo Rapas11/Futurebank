@@ -53,6 +53,12 @@ import {
   markTyping,
 } from "./shared.js";
 import { checkPin } from "./guards.js";
+import {
+  investmentJson,
+  investmentPlanJson,
+  investmentWalletSummary,
+  walletTransferJson,
+} from "./investments-api.js";
 
 function badPinInput(data) {
   const raw = data.pin === null || data.pin === undefined || data.pin === "" ? "" : String(data.pin);
@@ -184,6 +190,25 @@ export async function customerOverview(ctx) {
 
   const offers = OFFERS.map((offer) => ({ ...offer, activated: activations.has(offer.key) }));
 
+  const investmentPlans = await all(
+    db,
+    "SELECT * FROM investment_plans WHERE enabled = 1 ORDER BY sort_order, id",
+  );
+  const investmentWallet = await investmentWalletSummary(db, user.id);
+  const investments = await all(
+    db,
+    "SELECT * FROM investments WHERE user_id = ? ORDER BY created_at DESC, id DESC LIMIT 100",
+    [user.id],
+  );
+  const investmentTransfers = await all(
+    db,
+    "SELECT t.*, a.name AS account_name, a.last4 AS account_last4, tx.reference AS transfer_reference " +
+      "FROM investment_transfers t LEFT JOIN accounts a ON a.id = t.account_id " +
+      "LEFT JOIN transactions tx ON tx.id = t.transaction_id " +
+      "WHERE t.user_id = ? ORDER BY t.created_at DESC, t.id DESC LIMIT 50",
+    [user.id],
+  );
+
   const typingMap = await typingMapFor(db);
   const supportPayloads = [];
   let supportUnreadTotal = 0;
@@ -226,6 +251,12 @@ export async function customerOverview(ctx) {
       lastSentAt: row.last_sent_at,
     })),
     offers,
+    investments: {
+      wallet: investmentWallet,
+      plans: investmentPlans.map(investmentPlanJson),
+      investments: investments.map(investmentJson),
+      transfers: investmentTransfers.map(walletTransferJson),
+    },
     loginEvents: loginEvents.map((row) => ({ id: row.id, ip: row.ip, occurredAt: row.occurred_at })),
     sessions: sessions.map((row) => sessionJson(row, currentHash)),
     spending: {

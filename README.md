@@ -9,7 +9,7 @@ See [`DEPLOY_CLOUDFLARE.md`](DEPLOY_CLOUDFLARE.md) for the complete zero-cost
 Cloudflare Workers + D1 + GitHub auto-deploy walkthrough.
 
 The application is real software: real authentication, real database rows, real
-ledger updates and approval queues. It is not a licensed bank and is not connected
+ledger updates and processing queues. It is not a licensed bank and is not connected
 to card networks, ACH or any payment rail, so it holds no actual money. Do not use
 it for real financial data.
 
@@ -20,8 +20,12 @@ it for real financial data.
   server-side page protection for customer and admin areas.
 - **Cloudflare D1 (SQLite-compatible) persistence** for users, accounts,
   transactions, sessions, support chats, presence, typing, requests, recovery
-  codes, editable FAQs and the audit log. Schema lives in
-  `migrations/0001_init.sql` and `migrations/0002_security_support.sql`.
+  codes, editable FAQs, investment plans/wallets/transfers/investments and the
+  audit log. Schema and seed data live in `migrations/0001_init.sql`,
+  `migrations/0002_security_support.sql`, `migrations/0003_investments.sql`,
+  `migrations/0004_cleanup_faq_wording.sql`,
+  `migrations/0005_manual_investment_funding.sql` and
+  `migrations/0006_support_chat_upgrades.sql`.
 - **One administrator, created once** at `/admin/setup`. The database enforces at
   most one admin account with a unique partial index, and setup retires to
   `/admin/login` as soon as the first admin exists. Setup issues **8 single-use
@@ -37,44 +41,88 @@ it for real financial data.
 - **Every customer money movement waits for processing.** Transfers between own
   accounts, bill payments, sends to another customer, due scheduled payments,
   external-account transfers, wire transfers, mobile check deposits, rewards
-  redemptions, loan requests and card requests are all submitted as pending and
-  only take effect when processed from the back office. Customer copy uses
+  redemptions, loan requests, card requests, investment-wallet funding and
+  withdrawals, and investment purchases are all submitted as pending and only take
+  effect when processed from the back office. Customer copy uses
   pending/processing/cleared language only.
+- **Investments with a separate investment wallet.** Customers add funds with a
+  manual bank transfer: **Add funds** shows the bank details configured in the admin
+  back office together with a reference and a 10-minute countdown. An active,
+  unexpired, unused reference is reused; **Refresh** expires old references and
+  creates a new one, expired references cannot be submitted, and submitting requires
+  the sender name, sender bank and transaction PIN. Manual transfers never hold or
+  debit checking or savings. Admins mark a manual transfer **Complete** to credit
+  only the investment wallet; **Decline** or cancel leave all balances unchanged.
+  Available wallet balance equals the wallet balance minus pending withdrawals and
+  pending investments. Customers withdraw wallet funds back to a bank account
+  (pending until processed) and start investments from their available wallet
+  balance (pending until processed, then active until maturity). Seeded plans are
+  **Starter** ($1,000 → $5,000 total over 30 days) and **Plus** ($10,000 → $50,000
+  total over 60 days). Admins create, edit, enable/disable and delete plans, manage
+  the funding bank details, process or decline wallet requests and investment
+  requests, and release maturity payouts into the investment wallet once the plan
+  reaches maturity; customers then withdraw to checking or savings through the
+  pending-request flow. Funding, withdrawals and investment creation require the
+  transaction PIN.
 - **Service Centre and live customer support** on every ticket: a service centre
   with topic categories, a category chooser, topic-grouped and popular FAQs and
   live chat with shared thread history, live messages, honest online/away status,
-  typing indicator and read receipts/delivery markers. FAQ content is stored in D1 and
-  fully editable per language from the admin FAQ manager (add, edit, hide,
-  reorder, mark popular, delete). The admin inbox shows live conversations, topic
-  category badges, unread counts and reading state.
+  typing indicator and read receipts/delivery markers. Customers and agents can
+  attach JPEG, PNG, WebP or PDF files up to 1.5 MB. Keyword FAQ auto-replies answer
+  common topics with an assistant badge, an explicit **Talk to a person** action
+  hands the conversation to a human agent, and agent replies use a distinct human
+  agent indicator. The modern admin support inbox matches the customer chat, shows
+  attachments and streamed threads, and offers saved-reply macros (create, edit,
+  delete) for quick canned responses. FAQ content is stored in D1 and fully editable
+  per language from the admin FAQ manager (add, edit, hide, reorder, mark popular,
+  delete).
 - **Light theme only everywhere** — customer app, Service Centre, sign-in,
-  sign-up, admin setup and admin back office. There is no dark mode, theme toggle
-  or `prefers-color-scheme` switching in the deployed app.
+  sign-up, admin setup and admin back office, all redesigned in a premium light
+  fintech style with white and soft neutral surfaces, deep navy anchors and
+  emerald/blue accents. There is no dark mode, theme toggle or
+  `prefers-color-scheme` switching in the deployed app.
 - **Six customer languages** — English, Español, Français, Deutsch, Tiếng Việt and
   ไทย — across the customer app, Service Centre, FAQs, sign-in, sign-up and
   one-time admin setup. The chosen language is stored in the browser and on the
   customer profile. The admin back office stays in English. User-authored content
   (names, notes, ticket text, FAQ text, transaction descriptions, etc.) is shown
   verbatim and never translated.
-- **Customer app:** responsive phone-to-desktop shell; multiple accounts with
-  ten-digit account numbers and copy action; hide/show balances; recent activity
-  and transaction detail; spending by category; budgets and savings goal; payees;
-  scheduled/automatic payments; transfers and bill pay; send money to another
-  customer with saved recent recipients; mobile check deposit; wire transfers with
-  saved beneficiaries and cancel while pending; linked external accounts; loans
-  with requests, cancellation and repayment; credit-card requests and card
-  lock/unlock; cash-back offers and points redemption; CSV statements;
-  notifications; profile photo upload/removal (resized in browser);
-  profile/address edits; transaction PIN; session revocation and sign-in history;
-  grouped **More** page and **Service Centre** with support chat and FAQs.
+- **Public homepage:** anonymous visitors at `/` see a modern Futurebank marketing
+  homepage (`public/home.html` + `public/home.css`) with a split hero, trust bar,
+  feature showcase, eligibility checklist and corporate footer with legal links,
+  support channels and app store badges. Signed-in customers see the customer app
+  at `/`, signed-in administrators redirect to `/admin`, and customer-safe wording
+  is used throughout.
+- **Customer app:** responsive phone-to-desktop shell with streamlined bottom
+  navigation (**Home, Card, Payment, More**); multiple accounts with ten-digit
+  account numbers and copy action; hide/show balances; recent activity and
+  transaction detail; spending by category; budgets with category typing/editing
+  and savings goal; payees; scheduled/automatic payments; transfers and bill pay;
+  send money to another customer with saved recent recipients; mobile check
+  deposit; wire transfers with saved beneficiaries and cancel while pending;
+  linked external accounts; loans with requests, cancellation and repayment;
+  credit-card requests, network-specific card designs (including Amex cobalt/blue)
+  and card lock/unlock; rewards and points redemption; CSV statements;
+  redesigned alerts inbox and profile sheet; profile photo upload/removal (resized
+  in browser); profile/address edits; transaction PIN; session revocation and
+  sign-in history; investment wallet with manual bank-transfer funding, plans,
+  holdings and activity; grouped **More** page and **Service Centre** with support
+  chat (attachments, FAQ assistant, human hand-off) and FAQs.
 - **Admin back office:** overview counters; customer creation/editing, detail view,
-  suspension, password reset and avatar view; account opening/editing, freeze,
+  suspension, password reset and avatar view; accounts overview grouped by customer
+  and email with expandable linked accounts; account opening/editing, freeze,
   close and balance adjustment; transaction add/edit/delete with ledger
-  rebalancing; processing queues for money requests (transfers, payments, sends,
+  rebalancing; **Auto-fill** tool with last year / 3 / 5 / 10 year ranges that
+  generates realistic backdated transactions plus random cards, accounts and active
+  plans; processing queues for money requests (transfers, payments, sends,
   scheduled, external transfers, loan repayments, rewards), wires, deposits, card
-  requests and loans; live support inbox with replies, topic filters and unread
-  status; FAQ manager with six-language translations; Security page with recovery
-  code status and regeneration; audit log.
+  requests and loans; investment plans (create, edit, enable/disable, delete),
+  funding bank details settings, investment-wallet funding/withdrawal requests
+  (including manual bank transfers), investment requests and maturity payout
+  release; modern live support inbox with replies, attachments, topic filters,
+  unread status and saved-reply macros; FAQ manager with six-language
+  translations; Security page with recovery code status and regeneration; audit
+  log.
 - **Real ledger consistency:** multi-write operations use D1 batches with guarded
   decision tokens so a request can only be decided once, and edits/adjustments
   rebalance affected accounts.
@@ -87,6 +135,7 @@ it for real financial data.
 
 | Area | URL | Who |
 | --- | --- | --- |
+| Public homepage | `/`, `/home.html` | Anonymous visitors |
 | Customer app | `/` | Signed-in customer |
 | Sign in | `/login` | Customers |
 | Create a profile | `/signup` | Public registration |
@@ -94,16 +143,22 @@ it for real financial data.
 | Admin sign in | `/admin/login` | Administrators |
 | Admin setup | `/admin/setup` | First run only |
 
-Unauthenticated requests for `/` redirect to `/login`; `/admin` redirects to
-`/admin/login`. Customers are redirected away from admin pages and vice versa.
+Anonymous requests for `/` serve the public homepage; signed-in customers see the
+customer app at `/`, and signed-in administrators are redirected to `/admin`.
+`/home.html` is also available directly to anonymous visitors. `/admin` redirects
+to `/admin/login` for anonymous visitors, and customers are redirected away from
+admin pages while administrators are redirected away from customer pages.
 
 ## Deploy for free (Cloudflare Workers + D1)
 
 1. Create a free Cloudflare account (no credit card).
 2. Create a D1 database named `futurebank` and copy its Database ID into
    `wrangler.jsonc`.
-3. Apply the migrations in order (`migrations/0001_init.sql` and
-   `migrations/0002_security_support.sql`) in the D1 console or with
+3. Apply the migrations in order (`migrations/0001_init.sql`,
+   `migrations/0002_security_support.sql`, `migrations/0003_investments.sql`,
+   `migrations/0004_cleanup_faq_wording.sql`,
+   `migrations/0005_manual_investment_funding.sql` and
+   `migrations/0006_support_chat_upgrades.sql`) in the D1 console or with
    `npx wrangler d1 migrations apply futurebank --remote`.
 4. Connect the `Rapas11/Futurebank` GitHub repository in **Workers & Pages →
    Create application → GitHub** with project name `futurebank`, branch `main`,
@@ -138,18 +193,26 @@ or:
 npm test
 ```
 
-The 67 tests cover auth and role guards, single-admin DB constraint and concurrent
+The 76 tests cover auth and role guards, single-admin DB constraint and concurrent
 setup, 8 hashed single-use recovery codes and password recovery flow, page
 protection and security headers, cookie flags, login throttling, password changes
 and session revocation, cross-origin blocking, customer isolation, auto-opened $0
 Everyday Checking on signup and admin customer creation, transfers, payments and
 sends waiting for processing, cancel and decline paths, scheduled payments,
 deposits, wires, loan requests/repayments, card requests, rewards, external
-accounts, support topic categories, live presence/typing/read receipts, seeded and
-editable six-language FAQs, language preferences, profile photos, ten-digit account
-numbers, balance adjustments and ledger rebalancing, temporary-password gating,
-light-theme/customer-copy checks, audit logging and unknown routes (including the
-retired preview route).
+accounts, investment plans and admin CRUD, manual bank-transfer funding details,
+funding-session reuse/refresh/expiry, PIN and sender validation, wallet-only credit
+with unchanged balances on decline/cancel, legacy investment-wallet
+funding/withdrawal processing, investment requests, maturity-only payout release
+and concurrent decision guards, support topic categories, chat attachments,
+keyword FAQ auto-replies, human hand-off, saved reply macros, live
+presence/typing/read receipts, seeded and editable six-language FAQs, language
+preferences, profile photos, ten-digit account numbers, balance adjustments and
+ledger rebalancing, public homepage markup and role redirects, streamlined UX /
+Plan budgets / profile / alerts / chat markup, admin customer grouping and
+auto-fill date ranges, manual-funding and chat migration schema, light-theme and
+customer-copy checks, audit logging and unknown routes (including the retired
+preview route).
 
 ### Run the Worker locally with Wrangler
 
@@ -185,6 +248,10 @@ wrangler.jsonc         Worker + D1 + static-assets configuration
 package.json           Wrangler dependency and dev/test/migrate scripts
 migrations/0001_init.sql  Full D1 schema (tables, constraints, indexes)
 migrations/0002_security_support.sql  Single-admin index, admin recovery codes, support categories, FAQs
+migrations/0003_investments.sql  Investment plans, wallets, wallet transfers and investments (seeds Starter and Plus)
+migrations/0004_cleanup_faq_wording.sql  Updates legacy seeded FAQ wording in existing databases
+migrations/0005_manual_investment_funding.sql  Funding bank details, 10-minute funding sessions and manual transfer fields
+migrations/0006_support_chat_upgrades.sql  Chat attachments, assistant/hand-off fields and saved reply macros
 
 worker/index.js        Worker entry: page routes, auth gates, security headers, asset serving
 worker/api.js          API route table
@@ -193,19 +260,23 @@ worker/auth-api.js     setup-admin, register, admin recovery and security, login
 worker/customer-api.js Customer overview, profile/avatar, preferences, PIN, transfers, payments, sends,
                        payees, scheduled payments, deposits, external accounts, budgets, offers, sessions, CSV
 worker/customer-extra.js Wires, beneficiaries, card requests, loans and loan repayments
-worker/admin-api.js    Back-office overview, customers, accounts, transactions and audit log
+worker/investments-api.js Customer investment wallet, manual bank-transfer funding sessions/details,
+                          withdrawals, investments; admin plan CRUD, funding details, processing and maturity payouts
+worker/admin-api.js    Back-office overview, customers, grouped accounts, auto-fill, transactions and audit log
 worker/admin-decisions.js Wire, card-request, loan and deposit decisions
 worker/admin-money.js  Queue for every pending money request (transfer/payment/send/scheduled/external/loan/reward)
-worker/support-api.js  Customer and admin support threads, categories, editable FAQs, presence, typing and read receipts
+worker/support-api.js  Customer and admin support threads, categories, editable FAQs, attachments,
+                       auto-reply/hand-off, saved reply macros, presence, typing and read receipts
 worker/d1-shim.mjs     Test-only D1 API shim backed by node:sqlite
 worker/test_server.mjs Test-only local HTTP harness for the Worker
 
 public/                Production frontend assets uploaded with the Worker
+  home.html, home.css  Anonymous public homepage
   index.html, app.js, i18n.js, styles.css
   login.html, signup.html, admin-setup.html, auth.js, signup.js, setup.js, auth.css
   admin.html, admin.js, admin.css
 
-test_worker.py         Worker integration/feature tests (67 tests)
+test_worker.py         Worker integration/feature tests (76 tests)
 server.py, store.py, security.py, test_server.py   Legacy Python reference server and tests
 ```
 
@@ -255,8 +326,8 @@ Customer:
 
 - `GET /api/customer/overview` — profile, accounts, transactions, totals, payees,
   scheduled payments, wires, loans, card request, money requests, notifications,
-  support, deposits, external accounts, budgets, offers, sessions, sign-in history
-  and monthly spending
+  support, deposits, external accounts, budgets, offers, sessions, sign-in history,
+  monthly spending and investments (wallet, plans, investments, transfers)
 - `PATCH /api/customer/profile` — `{ name, phone, addressLine, city, state, zip }`
 - `GET|PATCH|DELETE /api/customer/avatar` — `PATCH` takes `{ dataUrl }` JPEG/PNG/WebP
   data URL up to 2 MB
@@ -283,6 +354,11 @@ Customer:
 - `POST /api/customer/loans`, `POST /api/customer/loans/:id/cancel`,
   `POST /api/customer/loans/:id/repay`
 - `POST /api/customer/rewards/redeem` — `{ points, accountId, pin }`
+- `POST /api/customer/investment-wallet/fund` — `{ accountId, amountCents, pin }` (pending until processed)
+- `POST /api/customer/investment-wallet/withdraw` — `{ accountId, amountCents, pin }` (pending until processed)
+- `POST /api/customer/investment-wallet/transfers/:id/cancel` — cancel a pending wallet request
+- `POST /api/customer/investments` — `{ planId, pin }` (pending until processed)
+- `POST /api/customer/investments/:id/cancel` — cancel a pending investment request
 - `GET /api/customer/statements.csv?accountId=:id`
 - `POST /api/customer/sessions/revoke` — `{ id }`
 
@@ -301,6 +377,10 @@ Admin:
 - `GET /api/admin/wires`, `POST /api/admin/wires/:id` — `{ action: approve|decline }`
 - `GET /api/admin/card-requests`, `POST /api/admin/card-requests/:id` — `{ action, creditLimitCents }`
 - `GET /api/admin/loans`, `POST /api/admin/loans/:id` — `{ action }`
+- `GET|POST /api/admin/investment-plans`, `PATCH|DELETE /api/admin/investment-plans/:id`
+- `GET /api/admin/investment-transfers`, `POST /api/admin/investment-transfers/:id` — `{ action }`
+- `GET /api/admin/investments`, `POST /api/admin/investments/:id` — `{ action }`
+- `POST /api/admin/investments/:id/payout` — release a matured investment payout into the customer's investment wallet
 - `GET /api/admin/support`, `POST /api/admin/support/:id/reply`,
   `POST /api/admin/support/:id/read`, `POST /api/admin/support/:id/typing`
 - `GET|POST /api/admin/faqs`, `PATCH|DELETE /api/admin/faqs/:id` — editable six-language FAQs
@@ -329,8 +409,11 @@ consistent.
   with a credit limit appears.
 - Mobile deposits record a request and wait for processing; no check image is
   stored. External accounts are records only; there is no real bank connection.
-- Wires, loans, deposits and money requests are bookkeeping records processed from
-  the back office; no external transfer or loan funding occurs outside the app.
+- Wires, loans, deposits, money requests and investments are bookkeeping records
+  processed from the back office; no external transfer or loan funding occurs
+  outside the app. Investment plans, wallet balances and payouts are ledger rows in
+  D1, and maturity payouts release only once the plan term has elapsed and the back
+  office processes the payout.
 - Scheduled payments are checked when the customer's overview is fetched on or
   after the due date; a due payment becomes a pending money request for processing
   rather than moving money by itself.

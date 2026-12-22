@@ -60,10 +60,15 @@ import {
   adminFaqList,
   adminFaqUpdate,
   adminSupportList,
+  adminSupportMacroCreate,
+  adminSupportMacroDelete,
+  adminSupportMacros,
+  adminSupportMacroUpdate,
   adminSupportRead,
   adminSupportReply,
   adminSupportTyping,
   customerSupportCreate,
+  customerSupportHandoff,
   customerSupportList,
   customerSupportRead,
   customerSupportReply,
@@ -71,6 +76,7 @@ import {
 } from "./support-api.js";
 import {
   adminAccountAdjust,
+  adminAccountAutoFill,
   adminAccountCreate,
   adminAccountStatus,
   adminAccountUpdate,
@@ -99,6 +105,25 @@ import {
   adminWireList,
 } from "./admin-decisions.js";
 import { adminMoneyRequestDecide, adminMoneyRequestList } from "./admin-money.js";
+import {
+  adminInvestmentDecide,
+  adminInvestmentFundingDetails,
+  adminInvestmentFundingDetailsUpdate,
+  adminInvestmentPayout,
+  adminInvestmentPlanCreate,
+  adminInvestmentPlanDelete,
+  adminInvestmentPlans,
+  adminInvestmentPlanUpdate,
+  adminInvestmentTransferDecide,
+  adminInvestmentTransfers,
+  adminInvestments,
+  customerInvestmentCancel,
+  customerInvestmentCreate,
+  customerInvestmentFundingSession,
+  customerInvestmentFund,
+  customerInvestmentTransferCancel,
+  customerInvestmentWithdraw,
+} from "./investments-api.js";
 
 function idMatch(path, pattern) {
   const match = path.match(pattern);
@@ -128,11 +153,38 @@ export async function handleApi(c) {
     requireMethod(method, "GET");
     return customerOverview(c);
   }
+  let id = null;
+  if (path === "/api/customer/investment-wallet/funding-session") {
+    requireMethod(method, "POST");
+    return customerInvestmentFundingSession(c);
+  }
+  if (path === "/api/customer/investment-wallet/fund") {
+    requireMethod(method, "POST");
+    return customerInvestmentFund(c);
+  }
+  if (path === "/api/customer/investment-wallet/withdraw") {
+    requireMethod(method, "POST");
+    return customerInvestmentWithdraw(c);
+  }
+  id = idMatch(path, /^\/api\/customer\/investment-wallet\/transfers\/(\d+)\/cancel$/);
+  if (id !== null) {
+    requireMethod(method, "POST");
+    return customerInvestmentTransferCancel(c, id);
+  }
+  if (path === "/api/customer/investments") {
+    requireMethod(method, "POST");
+    return customerInvestmentCreate(c);
+  }
+  id = idMatch(path, /^\/api\/customer\/investments\/(\d+)\/cancel$/);
+  if (id !== null) {
+    requireMethod(method, "POST");
+    return customerInvestmentCancel(c, id);
+  }
   if (path === "/api/customer/wires") {
     requireMethod(method, "POST");
     return customerWireCreate(c);
   }
-  let id = idMatch(path, /^\/api\/customer\/wires\/(\d+)\/cancel$/);
+  id = idMatch(path, /^\/api\/customer\/wires\/(\d+)\/cancel$/);
   if (id !== null) {
     requireMethod(method, "POST");
     return customerWireCancel(c, id);
@@ -234,6 +286,11 @@ export async function handleApi(c) {
     requireMethod(method, "POST");
     return customerSupportTyping(c, id);
   }
+  id = idMatch(path, /^\/api\/customer\/support\/(\d+)\/handoff$/);
+  if (id !== null) {
+    requireMethod(method, "POST");
+    return customerSupportHandoff(c, id);
+  }
   if (path === "/api/customer/deposits") {
     requireMethod(method, "POST");
     return customerDepositCreate(c);
@@ -317,6 +374,17 @@ export async function handleApi(c) {
     requireMethod(method, "GET");
     return adminSupportList(c);
   }
+  if (path === "/api/admin/support/macros") {
+    if (method === "GET") return adminSupportMacros(c);
+    if (method === "POST") return adminSupportMacroCreate(c);
+    throw new ApiError(405, "Method not allowed.");
+  }
+  id = idMatch(path, /^\/api\/admin\/support\/macros\/(\d+)$/);
+  if (id !== null) {
+    if (method === "PATCH") return adminSupportMacroUpdate(c, id);
+    if (method === "DELETE") return adminSupportMacroDelete(c, id);
+    throw new ApiError(405, "Method not allowed.");
+  }
   if (path === "/api/admin/deposits") {
     requireMethod(method, "GET");
     return adminDepositList(c);
@@ -340,6 +408,46 @@ export async function handleApi(c) {
   if (id !== null) {
     requireMethod(method, "POST");
     return adminDepositReview(c, id);
+  }
+
+  if (path === "/api/admin/investment-plans") {
+    if (method === "GET") return adminInvestmentPlans(c);
+    if (method === "POST") return adminInvestmentPlanCreate(c);
+    throw new ApiError(405, "Method not allowed.");
+  }
+  id = idMatch(path, /^\/api\/admin\/investment-plans\/(\d+)$/);
+  if (id !== null) {
+    if (method === "PATCH") return adminInvestmentPlanUpdate(c, id);
+    if (method === "DELETE") return adminInvestmentPlanDelete(c, id);
+    throw new ApiError(405, "Method not allowed.");
+  }
+  if (path === "/api/admin/investment-funding-details" || path === "/api/admin/investment-funding") {
+    if (method === "GET") return adminInvestmentFundingDetails(c);
+    if (method === "PATCH") return adminInvestmentFundingDetailsUpdate(c);
+    throw new ApiError(405, "Method not allowed.");
+  }
+  if (path === "/api/admin/investment-transfers") {
+    requireMethod(method, "GET");
+    return adminInvestmentTransfers(c);
+  }
+  id = idMatch(path, /^\/api\/admin\/investment-transfers\/(\d+)$/);
+  if (id !== null) {
+    requireMethod(method, "POST");
+    return adminInvestmentTransferDecide(c, id);
+  }
+  if (path === "/api/admin/investments") {
+    requireMethod(method, "GET");
+    return adminInvestments(c);
+  }
+  id = idMatch(path, /^\/api\/admin\/investments\/(\d+)\/payout$/);
+  if (id !== null) {
+    requireMethod(method, "POST");
+    return adminInvestmentPayout(c, id);
+  }
+  id = idMatch(path, /^\/api\/admin\/investments\/(\d+)$/);
+  if (id !== null) {
+    requireMethod(method, "POST");
+    return adminInvestmentDecide(c, id);
   }
 
   if (path === "/api/admin/wires") {
@@ -432,6 +540,11 @@ export async function handleApi(c) {
   if (id !== null) {
     requireMethod(method, "POST");
     return adminAccountAdjust(c, id);
+  }
+  id = idMatch(path, /^\/api\/admin\/accounts\/(\d+)\/auto-fill$/);
+  if (id !== null) {
+    requireMethod(method, "POST");
+    return adminAccountAutoFill(c, id);
   }
   id = idMatch(path, /^\/api\/admin\/transactions\/(\d+)$/);
   if (id !== null) {

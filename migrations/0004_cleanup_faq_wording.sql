@@ -1,0 +1,5 @@
+-- Replace legacy FAQ wording with current Futurebank platform copy.
+UPDATE support_faqs
+SET translations = '{"en":{"q":"What is Futurebank?","a":"Futurebank is an online banking platform for managing accounts, cards, transfers and everyday spending in one place."},"es":{"q":"¿Qué es Futurebank?","a":"Futurebank es una plataforma de banca en línea para gestionar cuentas, tarjetas, transferencias y gastos diarios en un solo lugar."},"fr":{"q":"Qu’est-ce que Futurebank ?","a":"Futurebank est une plateforme de banque en ligne pour gérer vos comptes, cartes, virements et dépenses quotidiennes au même endroit."},"de":{"q":"Was ist Futurebank?","a":"Futurebank ist eine Online-Banking-Plattform für Konten, Karten, Überweisungen und tägliche Ausgaben an einem Ort."},"vi":{"q":"Futurebank là gì?","a":"Futurebank là nền tảng ngân hàng trực tuyến giúp quản lý tài khoản, thẻ, giao dịch chuyển tiền và chi tiêu hàng ngày tại một nơi."},"th":{"q":"Futurebank คืออะไร?","a":"Futurebank คือแพลตฟอร์มธนาคารออนไลน์สำหรับจัดการบัญชี บัตร การโอนเงิน และการใช้จ่ายประจำวันไว้ในที่เดียว"}}',
+    updated_at = '2026-12-21T00:00:00Z'
+WHERE translations LIKE '%Is this a real bank?%';

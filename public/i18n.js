@@ -456,6 +456,194 @@
     supportSendFailed: 'ไม่สามารถส่งข้อความได้ โปรดลองอีกครั้ง',
   });
 
+  // Investment messages composed at runtime.
+  Object.assign(MESSAGES.en, {
+    investTerm: '{days} days',
+    investMultiple: '{multiple} return',
+    investFundPending: 'Your transfer of {amount} from {account} is pending. It will appear in your investment wallet once processing is complete.',
+    investWithdrawPending: 'Your withdrawal of {amount} to {account} is pending. It will be added once processing is complete.',
+    investSubmitted: 'Your {plan} investment of {amount} is pending. It will start once processing is complete.',
+    investPlans: '{count} plans',
+    investPlansOne: '{count} plan',
+    investRequests: '{count} requests',
+    investRequestsOne: '{count} request',
+    investMaturesOn: 'Matures {date}',
+    investPayoutClearedOn: 'Payout cleared to your investment wallet on {date}.',
+    investPayoutCleared: 'Payout cleared to your investment wallet.',
+    investShortfall: 'Add {amount} more to your investment wallet',
+    investShortfallNote: 'Your available balance is {available}. Add funds first to start this plan.',
+  });
+
+  Object.assign(MESSAGES.es, {
+    investTerm: '{days} días',
+    investMultiple: 'retorno de {multiple}',
+    investFundPending: 'Tu transferencia de {amount} desde {account} está pendiente. Aparecerá en tu billetera de inversión cuando se complete el procesamiento.',
+    investWithdrawPending: 'Tu retiro de {amount} a {account} está pendiente. Se añadirá cuando se complete el procesamiento.',
+    investSubmitted: 'Tu inversión {plan} de {amount} está pendiente. Comenzará cuando se complete el procesamiento.',
+    investPlans: '{count} planes',
+    investPlansOne: '{count} plan',
+    investRequests: '{count} solicitudes',
+    investRequestsOne: '{count} solicitud',
+    investMaturesOn: 'Vence el {date}',
+    investPayoutClearedOn: 'Pago acreditado en tu billetera de inversión el {date}.',
+    investPayoutCleared: 'Pago acreditado en tu billetera de inversión.',
+    investShortfall: 'Añade {amount} más a tu billetera de inversión',
+    investShortfallNote: 'Tu saldo disponible es {available}. Añade fondos primero para comenzar este plan.',
+  });
+
+  Object.assign(MESSAGES.fr, {
+    investTerm: '{days} jours',
+    investMultiple: 'rendement de {multiple}',
+    investFundPending: 'Votre virement de {amount} depuis {account} est en attente. Il apparaîtra dans votre portefeuille d’investissement dès que le traitement sera terminé.',
+    investWithdrawPending: 'Votre retrait de {amount} vers {account} est en attente. Il sera ajouté dès que le traitement sera terminé.',
+    investSubmitted: 'Votre investissement {plan} de {amount} est en attente. Il commencera dès que le traitement sera terminé.',
+    investPlans: '{count} plans',
+    investPlansOne: '{count} plan',
+    investRequests: '{count} demandes',
+    investRequestsOne: '{count} demande',
+    investMaturesOn: 'Échéance le {date}',
+    investPayoutClearedOn: 'Paiement crédité sur votre portefeuille d’investissement le {date}.',
+    investPayoutCleared: 'Paiement crédité sur votre portefeuille d’investissement.',
+    investShortfall: 'Ajoutez {amount} à votre portefeuille d’investissement',
+    investShortfallNote: 'Votre solde disponible est de {available}. Ajoutez des fonds pour commencer ce plan.',
+  });
+
+  Object.assign(MESSAGES.de, {
+    investTerm: '{days} Tage',
+    investMultiple: '{multiple} Rendite',
+    investFundPending: 'Deine Überweisung von {amount} von {account} ist ausstehend. Sie erscheint in deinem Investment-Wallet, sobald die Bearbeitung abgeschlossen ist.',
+    investWithdrawPending: 'Deine Auszahlung von {amount} auf {account} ist ausstehend. Sie wird hinzugefügt, sobald die Bearbeitung abgeschlossen ist.',
+    investSubmitted: 'Deine {plan}-Investition über {amount} ist ausstehend. Sie startet, sobald die Bearbeitung abgeschlossen ist.',
+    investPlans: '{count} Pläne',
+    investPlansOne: '{count} Plan',
+    investRequests: '{count} Anfragen',
+    investRequestsOne: '{count} Anfrage',
+    investMaturesOn: 'Fällig am {date}',
+    investPayoutClearedOn: 'Auszahlung am {date} deinem Investment-Wallet gutgeschrieben.',
+    investPayoutCleared: 'Auszahlung deinem Investment-Wallet gutgeschrieben.',
+    investShortfall: 'Füge deinem Investment-Wallet {amount} hinzu',
+    investShortfallNote: 'Dein verfügbares Guthaben beträgt {available}. Füge zuerst Geld hinzu, um diesen Plan zu starten.',
+  });
+
+  Object.assign(MESSAGES.vi, {
+    investTerm: '{days} ngày',
+    investMultiple: 'lợi nhuận {multiple}',
+    investFundPending: 'Giao dịch chuyển {amount} từ {account} đang chờ xử lý. Số tiền sẽ xuất hiện trong ví đầu tư khi hoàn tất xử lý.',
+    investWithdrawPending: 'Khoản rút {amount} về {account} đang chờ xử lý. Số tiền sẽ được thêm vào khi hoàn tất xử lý.',
+    investSubmitted: 'Khoản đầu tư {plan} trị giá {amount} đang chờ xử lý. Khoản đầu tư sẽ bắt đầu khi hoàn tất xử lý.',
+    investPlans: '{count} gói',
+    investPlansOne: '{count} gói',
+    investRequests: '{count} yêu cầu',
+    investRequestsOne: '{count} yêu cầu',
+    investMaturesOn: 'Đáo hạn {date}',
+    investPayoutClearedOn: 'Khoản chi trả đã được ghi có vào ví đầu tư của bạn vào {date}.',
+    investPayoutCleared: 'Khoản chi trả đã được ghi có vào ví đầu tư của bạn.',
+    investShortfall: 'Thêm {amount} vào ví đầu tư của bạn',
+    investShortfallNote: 'Số dư khả dụng của bạn là {available}. Hãy thêm tiền trước để bắt đầu gói này.',
+  });
+
+  Object.assign(MESSAGES.th, {
+    investTerm: '{days} วัน',
+    investMultiple: 'ผลตอบแทน {multiple}',
+    investFundPending: 'การโอน {amount} จาก {account} อยู่ระหว่างดำเนินการ เงินจะปรากฏในกระเป๋าเพื่อการลงทุนเมื่อดำเนินการเสร็จสิ้น',
+    investWithdrawPending: 'การถอน {amount} ไปยัง {account} อยู่ระหว่างดำเนินการ และจะถูกเพิ่มเมื่อดำเนินการเสร็จสิ้น',
+    investSubmitted: 'การลงทุน {plan} จำนวน {amount} อยู่ระหว่างดำเนินการ จะเริ่มเมื่อดำเนินการเสร็จสิ้น',
+    investPlans: '{count} แผน',
+    investPlansOne: '{count} แผน',
+    investRequests: '{count} คำขอ',
+    investRequestsOne: '{count} คำขอ',
+    investMaturesOn: 'ครบกำหนด {date}',
+    investPayoutClearedOn: 'โอนเงินปันผลเข้ากระเป๋าเพื่อการลงทุนของคุณเมื่อ {date}',
+    investPayoutCleared: 'โอนเงินปันผลเข้ากระเป๋าเพื่อการลงทุนของคุณแล้ว',
+    investShortfall: 'เพิ่มอีก {amount} ในกระเป๋าเพื่อการลงทุนของคุณ',
+    investShortfallNote: 'ยอดที่ใช้ได้ของคุณคือ {available} โปรดเติมเงินก่อนเพื่อเริ่มแผนนี้',
+  });
+
+  // Manual funding and live chat upgrade strings.
+  Object.assign(MESSAGES.en, {
+    investFundPendingManual: 'Your bank transfer of {amount} from {bank} is pending. It will be added to your investment wallet once processing is complete.',
+    investIncludeReference: 'Include your reference {reference} so your transfer can be matched.',
+    supportAssistant: 'Assistant',
+    supportAgent: 'Futurebank Care agent',
+    supportHandoff: 'Talk to a person',
+    supportConnecting: 'Connecting…',
+    supportHandoffMessage: "I'd like to speak with a person, please.",
+    supportHandoffFailed: 'Could not connect you to a specialist. Try again.',
+    supportAttachmentType: 'Attach a JPEG, PNG, WebP image or PDF file.',
+    supportAttachmentSize: 'Attachments must be smaller than 1.5 MB.',
+    supportAttachmentRead: 'The attachment could not be read.',
+  });
+
+  Object.assign(MESSAGES.es, {
+    investFundPendingManual: 'Tu transferencia bancaria de {amount} desde {bank} está pendiente. Se añadirá a tu billetera de inversión cuando se complete el procesamiento.',
+    investIncludeReference: 'Incluye tu referencia {reference} para poder emparejar tu transferencia.',
+    supportAssistant: 'Asistente',
+    supportAgent: 'Agente de Futurebank Care',
+    supportHandoff: 'Hablar con una persona',
+    supportConnecting: 'Conectando…',
+    supportHandoffMessage: 'Me gustaría hablar con una persona, por favor.',
+    supportHandoffFailed: 'No se pudo conectar con un especialista. Inténtalo de nuevo.',
+    supportAttachmentType: 'Adjunta una imagen JPEG, PNG, WebP o un archivo PDF.',
+    supportAttachmentSize: 'Los archivos adjuntos deben ser menores de 1,5 MB.',
+    supportAttachmentRead: 'No se pudo leer el archivo adjunto.',
+  });
+
+  Object.assign(MESSAGES.fr, {
+    investFundPendingManual: 'Votre virement bancaire de {amount} depuis {bank} est en attente. Il sera ajouté à votre portefeuille d’investissement dès que le traitement sera terminé.',
+    investIncludeReference: 'Indiquez votre référence {reference} pour que votre virement puisse être rapproché.',
+    supportAssistant: 'Assistant',
+    supportAgent: 'Agent Futurebank Care',
+    supportHandoff: 'Parler à une personne',
+    supportConnecting: 'Connexion…',
+    supportHandoffMessage: 'J’aimerais parler à une personne, s’il vous plaît.',
+    supportHandoffFailed: 'Impossible de vous mettre en relation avec un spécialiste. Réessayez.',
+    supportAttachmentType: 'Joignez une image JPEG, PNG, WebP ou un fichier PDF.',
+    supportAttachmentSize: 'Les pièces jointes doivent être inférieures à 1,5 Mo.',
+    supportAttachmentRead: 'La pièce jointe n’a pas pu être lue.',
+  });
+
+  Object.assign(MESSAGES.de, {
+    investFundPendingManual: 'Deine Banküberweisung von {amount} von {bank} ist ausstehend. Sie wird deinem Investment-Wallet gutgeschrieben, sobald die Bearbeitung abgeschlossen ist.',
+    investIncludeReference: 'Gib deine Referenz {reference} an, damit deine Überweisung zugeordnet werden kann.',
+    supportAssistant: 'Assistent',
+    supportAgent: 'Futurebank Care Mitarbeiter',
+    supportHandoff: 'Mit einer Person sprechen',
+    supportConnecting: 'Verbinden…',
+    supportHandoffMessage: 'Ich möchte bitte mit einer Person sprechen.',
+    supportHandoffFailed: 'Es konnte keine Verbindung zu einem Spezialisten hergestellt werden. Versuche es erneut.',
+    supportAttachmentType: 'Hänge ein JPEG-, PNG- oder WebP-Bild oder eine PDF-Datei an.',
+    supportAttachmentSize: 'Anhänge müssen kleiner als 1,5 MB sein.',
+    supportAttachmentRead: 'Der Anhang konnte nicht gelesen werden.',
+  });
+
+  Object.assign(MESSAGES.vi, {
+    investFundPendingManual: 'Giao dịch chuyển khoản ngân hàng {amount} từ {bank} đang chờ xử lý. Số tiền sẽ được thêm vào ví đầu tư khi hoàn tất xử lý.',
+    investIncludeReference: 'Ghi kèm mã tham chiếu {reference} để giao dịch chuyển khoản của bạn được khớp.',
+    supportAssistant: 'Trợ lý',
+    supportAgent: 'Nhân viên Futurebank Care',
+    supportHandoff: 'Trao đổi với nhân viên',
+    supportConnecting: 'Đang kết nối…',
+    supportHandoffMessage: 'Tôi muốn trao đổi với nhân viên, làm ơn.',
+    supportHandoffFailed: 'Không thể kết nối với chuyên viên. Hãy thử lại.',
+    supportAttachmentType: 'Đính kèm ảnh JPEG, PNG, WebP hoặc tệp PDF.',
+    supportAttachmentSize: 'Tệp đính kèm phải nhỏ hơn 1,5 MB.',
+    supportAttachmentRead: 'Không thể đọc tệp đính kèm.',
+  });
+
+  Object.assign(MESSAGES.th, {
+    investFundPendingManual: 'การโอนเงินผ่านธนาคาร {amount} จาก {bank} อยู่ระหว่างดำเนินการ จะถูกเพิ่มเข้ากระเป๋าเพื่อการลงทุนเมื่อดำเนินการเสร็จสิ้น',
+    investIncludeReference: 'ระบุรหัสอ้างอิง {reference} เพื่อให้สามารถจับคู่การโอนของคุณได้',
+    supportAssistant: 'ผู้ช่วย',
+    supportAgent: 'เจ้าหน้าที่ Futurebank Care',
+    supportHandoff: 'คุยกับเจ้าหน้าที่',
+    supportConnecting: 'กำลังเชื่อมต่อ…',
+    supportHandoffMessage: 'ฉันต้องการคุยกับเจ้าหน้าที่',
+    supportHandoffFailed: 'ไม่สามารถเชื่อมต่อกับผู้เชี่ยวชาญได้ โปรดลองอีกครั้ง',
+    supportAttachmentType: 'แนบรูปภาพ JPEG, PNG, WebP หรือไฟล์ PDF',
+    supportAttachmentSize: 'ไฟล์แนบต้องมีขนาดเล็กกว่า 1.5 MB',
+    supportAttachmentRead: 'ไม่สามารถอ่านไฟล์แนบได้',
+  });
+
   // Static interface phrases, keyed by the English text shown in the app.
   const PHRASES = {
     es: {
@@ -4041,7 +4229,6 @@
     FAQs: 'Preguntas frecuentes',
     Contact: 'Contacto',
     'Security & preferences': 'Seguridad y preferencias',
-    'Futurebank · Online banking demo': 'Futurebank · Demo de banca en línea',
     'Customer Service Centre': 'Centro de atención al cliente',
     Hello: 'Hola',
     Message: 'Mensaje',
@@ -4106,7 +4293,6 @@
     FAQs: 'FAQ',
     Contact: 'Contact',
     'Security & preferences': 'Sécurité et préférences',
-    'Futurebank · Online banking demo': 'Futurebank · Démo de banque en ligne',
     'Customer Service Centre': 'Centre de service client',
     Hello: 'Bonjour',
     Message: 'Message',
@@ -4171,7 +4357,6 @@
     FAQs: 'FAQs',
     Contact: 'Kontakt',
     'Security & preferences': 'Sicherheit & Einstellungen',
-    'Futurebank · Online banking demo': 'Futurebank · Online-Banking-Demo',
     'Customer Service Centre': 'Kundenservice-Center',
     Hello: 'Hallo',
     Message: 'Nachricht',
@@ -4236,7 +4421,6 @@
     FAQs: 'Câu hỏi thường gặp',
     Contact: 'Liên hệ',
     'Security & preferences': 'Bảo mật & tùy chọn',
-    'Futurebank · Online banking demo': 'Futurebank · Bản demo ngân hàng trực tuyến',
     'Customer Service Centre': 'Trung tâm dịch vụ khách hàng',
     Hello: 'Xin chào',
     Message: 'Tin nhắn',
@@ -4301,7 +4485,6 @@
     FAQs: 'คำถามที่พบบ่อย',
     Contact: 'ติดต่อ',
     'Security & preferences': 'ความปลอดภัยและการตั้งค่า',
-    'Futurebank · Online banking demo': 'Futurebank · เดโมธนาคารออนไลน์',
     'Customer Service Centre': 'ศูนย์บริการลูกค้า',
     Hello: 'สวัสดี',
     Message: 'ข้อความ',
@@ -4355,6 +4538,745 @@
     'Quick questions': 'คำถามด่วน',
     'Close topics': 'ปิดหัวข้อ',
     'Type your message…': 'พิมพ์ข้อความของคุณ…',
+  });
+
+  // Investment product strings.
+  Object.assign(PHRASES.es, {
+    Investments: 'Inversiones',
+    'Futurebank Investments': 'Inversiones Futurebank',
+    'Put your money to work': 'Haz trabajar tu dinero',
+    'Starter from $1,000 → $5,000 in 30 days. Plus from $10,000 → $50,000 in 60 days.':
+      'Starter desde $1,000 → $5,000 en 30 días. Plus desde $10,000 → $50,000 en 60 días.',
+    'Active plans': 'Planes activos',
+    'View plans': 'Ver planes',
+    Wealth: 'Patrimonio',
+    'Grow your money with fixed-term plans. Fund your investment wallet, choose a plan, and let it mature.':
+      'Haz crecer tu dinero con planes a plazo fijo. Financia tu billetera de inversión, elige un plan y déjalo madurar.',
+    'Investment wallet': 'Billetera de inversión',
+    'Available to invest': 'Disponible para invertir',
+    'Pending add funds': 'Añadir fondos pendientes',
+    'Pending withdrawals': 'Retiros pendientes',
+    'Active invested': 'Invertido activo',
+    'Projected payout': 'Pago proyectado',
+    Withdraw: 'Retirar',
+    'Withdraw funds': 'Retirar fondos',
+    'Investment plans': 'Planes de inversión',
+    'Fixed term': 'Plazo fijo',
+    'Your investments': 'Tus inversiones',
+    'Wallet activity': 'Actividad de la billetera',
+    'Plan returns and terms are set by Futurebank. Payouts are added to your investment wallet once your plan reaches maturity and processing is complete.':
+      'Los rendimientos y plazos de los planes los establece Futurebank. Los pagos se añaden a tu billetera de inversión cuando tu plan alcanza la madurez y se completa el procesamiento.',
+    Invest: 'Invertir',
+    'Invest now': 'Invertir ahora',
+    'Total payout': 'Pago total',
+    'No investment plans are available right now.': 'No hay planes de inversión disponibles en este momento.',
+    'No investments yet.': 'Aún no tienes inversiones.',
+    'Choose a plan above to start investing.': 'Elige un plan arriba para empezar a invertir.',
+    'Started once processing is complete.': 'Comienza cuando se completa el procesamiento.',
+    'Cancel request': 'Cancelar solicitud',
+    Payout: 'Pago',
+    'This investment was not completed. Your wallet balance is unchanged.':
+      'Esta inversión no se completó. El saldo de tu billetera no cambió.',
+    'This investment request was cancelled.': 'Esta solicitud de inversión fue cancelada.',
+    'No wallet activity yet.': 'Aún no hay actividad en la billetera.',
+    'Add funds to your investment wallet to start investing.':
+      'Añade fondos a tu billetera de inversión para empezar a invertir.',
+    Account: 'Cuenta',
+    'Add funds': 'Añadir fondos',
+    'Wallet balance': 'Saldo de la billetera',
+    'Available to withdraw': 'Disponible para retirar',
+    'Plan unavailable': 'Plan no disponible',
+    'Investment plan': 'Plan de inversión',
+    'Investment': 'Inversión',
+    From: 'Desde',
+    To: 'A',
+    Amount: 'Importe',
+    'Amount to add': 'Importe a añadir',
+    'Withdrawal amount': 'Importe del retiro',
+    'The money leaves your account once processing is complete and appears in your investment wallet. You can cancel while it is pending.':
+      'El dinero sale de tu cuenta cuando se completa el procesamiento y aparece en tu billetera de inversión. Puedes cancelar mientras está pendiente.',
+    'You do not have available investment wallet funds to withdraw.':
+      'No tienes fondos disponibles en la billetera de inversión para retirar.',
+    'Add funds to your investment wallet, or wait for an active plan to mature and clear.':
+      'Añade fondos a tu billetera de inversión o espera a que un plan activo madure y se acredite.',
+    'Withdrawals are sent to your checking or savings account once processing is complete. Pending requests hold the amount in your wallet until then.':
+      'Los retiros se envían a tu cuenta corriente o de ahorros cuando se completa el procesamiento. Las solicitudes pendientes retienen el importe en tu billetera hasta entonces.',
+    'This investment plan is no longer available.': 'Este plan de inversión ya no está disponible.',
+    Term: 'Plazo',
+    Return: 'Retorno',
+    'Wallet available:': 'Disponible en la billetera:',
+    'Your investment starts once processing is complete and stays active until maturity. The payout is added to your investment wallet at maturity.':
+      'Tu inversión comienza cuando se completa el procesamiento y permanece activa hasta la madurez. El pago se añade a tu billetera de inversión al madurar.',
+    'Confirm investment': 'Confirmar inversión',
+    'Choose the account to add funds from.': 'Elige la cuenta desde la que añadir fondos.',
+    'Choose the account to withdraw to.': 'Elige la cuenta a la que retirar.',
+    'That is more than your available investment wallet balance.':
+      'Eso es más que el saldo disponible de tu billetera de inversión.',
+    'Add funds to your investment wallet before starting this plan.':
+      'Añade fondos a tu billetera de inversión antes de comenzar este plan.',
+    'Could not add funds. Try again.': 'No se pudieron añadir los fondos. Inténtalo de nuevo.',
+    'Could not withdraw funds. Try again.': 'No se pudieron retirar los fondos. Inténtalo de nuevo.',
+    'Could not start the investment. Try again.': 'No se pudo iniciar la inversión. Inténtalo de nuevo.',
+    'Wallet request cancelled.': 'Solicitud de billetera cancelada.',
+    'Could not cancel the wallet request.': 'No se pudo cancelar la solicitud de billetera.',
+    'Investment request cancelled.': 'Solicitud de inversión cancelada.',
+    'Could not cancel the investment request.': 'No se pudo cancelar la solicitud de inversión.',
+    'Add funds pending': 'Añadir fondos pendiente',
+    'Withdrawal pending': 'Retiro pendiente',
+    'Investment pending': 'Inversión pendiente',
+    Matured: 'Vencida',
+    'Your first step into investing — five times your capital after 30 days.':
+      'Tu primer paso al mundo de la inversión: cinco veces tu capital tras 30 días.',
+    'Our flagship plan — five times your capital after 60 days.':
+      'Nuestro plan insignia: cinco veces tu capital tras 60 días.',
+  });
+
+  Object.assign(PHRASES.fr, {
+    Investments: 'Investissements',
+    'Futurebank Investments': 'Investissements Futurebank',
+    'Put your money to work': 'Faites travailler votre argent',
+    'Starter from $1,000 → $5,000 in 30 days. Plus from $10,000 → $50,000 in 60 days.':
+      'Starter dès 1 000 $ → 5 000 $ en 30 jours. Plus dès 10 000 $ → 50 000 $ en 60 jours.',
+    'Active plans': 'Plans actifs',
+    'View plans': 'Voir les plans',
+    Wealth: 'Patrimoine',
+    'Grow your money with fixed-term plans. Fund your investment wallet, choose a plan, and let it mature.':
+      'Faites fructifier votre argent avec des plans à terme fixe. Alimentez votre portefeuille d’investissement, choisissez un plan et laissez-le arriver à échéance.',
+    'Investment wallet': 'Portefeuille d’investissement',
+    'Available to invest': 'Disponible pour investir',
+    'Pending add funds': 'Ajouts de fonds en attente',
+    'Pending withdrawals': 'Retraits en attente',
+    'Active invested': 'Investi actif',
+    'Projected payout': 'Paiement prévu',
+    Withdraw: 'Retirer',
+    'Withdraw funds': 'Retirer des fonds',
+    'Investment plans': 'Plans d’investissement',
+    'Fixed term': 'Durée fixe',
+    'Your investments': 'Vos investissements',
+    'Wallet activity': 'Activité du portefeuille',
+    'Plan returns and terms are set by Futurebank. Payouts are added to your investment wallet once your plan reaches maturity and processing is complete.':
+      'Les rendements et conditions des plans sont définis par Futurebank. Les paiements sont ajoutés à votre portefeuille d’investissement lorsque votre plan arrive à échéance et que le traitement est terminé.',
+    Invest: 'Investir',
+    'Invest now': 'Investir maintenant',
+    'Total payout': 'Paiement total',
+    'No investment plans are available right now.':
+      'Aucun plan d’investissement n’est disponible pour le moment.',
+    'No investments yet.': 'Aucun investissement pour le moment.',
+    'Choose a plan above to start investing.': 'Choisissez un plan ci-dessus pour commencer à investir.',
+    'Started once processing is complete.': 'Commence dès que le traitement est terminé.',
+    'Cancel request': 'Annuler la demande',
+    Payout: 'Paiement',
+    'This investment was not completed. Your wallet balance is unchanged.':
+      'Cet investissement n’a pas été finalisé. Le solde de votre portefeuille est inchangé.',
+    'This investment request was cancelled.': 'Cette demande d’investissement a été annulée.',
+    'No wallet activity yet.': 'Aucune activité du portefeuille pour le moment.',
+    'Add funds to your investment wallet to start investing.':
+      'Ajoutez des fonds à votre portefeuille d’investissement pour commencer à investir.',
+    Account: 'Compte',
+    'Add funds': 'Ajouter des fonds',
+    'Wallet balance': 'Solde du portefeuille',
+    'Available to withdraw': 'Disponible pour retirer',
+    'Plan unavailable': 'Plan indisponible',
+    'Investment plan': 'Plan d’investissement',
+    'Investment': 'Investissement',
+    From: 'Depuis',
+    To: 'Vers',
+    Amount: 'Montant',
+    'Amount to add': 'Montant à ajouter',
+    'Withdrawal amount': 'Montant du retrait',
+    'The money leaves your account once processing is complete and appears in your investment wallet. You can cancel while it is pending.':
+      'L’argent quitte votre compte dès que le traitement est terminé et apparaît dans votre portefeuille d’investissement. Vous pouvez annuler tant que la demande est en attente.',
+    'You do not have available investment wallet funds to withdraw.':
+      'Vous n’avez pas de fonds disponibles dans votre portefeuille d’investissement à retirer.',
+    'Add funds to your investment wallet, or wait for an active plan to mature and clear.':
+      'Ajoutez des fonds à votre portefeuille d’investissement ou attendez qu’un plan actif arrive à échéance et soit réglé.',
+    'Withdrawals are sent to your checking or savings account once processing is complete. Pending requests hold the amount in your wallet until then.':
+      'Les retraits sont envoyés sur votre compte courant ou d’épargne dès que le traitement est terminé. Les demandes en attente immobilisent le montant dans votre portefeuille jusque-là.',
+    'This investment plan is no longer available.': 'Ce plan d’investissement n’est plus disponible.',
+    Term: 'Durée',
+    Return: 'Rendement',
+    'Wallet available:': 'Disponible dans le portefeuille :',
+    'Your investment starts once processing is complete and stays active until maturity. The payout is added to your investment wallet at maturity.':
+      'Votre investissement commence dès que le traitement est terminé et reste actif jusqu’à l’échéance. Le paiement est ajouté à votre portefeuille d’investissement à l’échéance.',
+    'Confirm investment': 'Confirmer l’investissement',
+    'Choose the account to add funds from.': 'Choisissez le compte à débiter.',
+    'Choose the account to withdraw to.': 'Choisissez le compte à créditer.',
+    'That is more than your available investment wallet balance.':
+      'Ce montant dépasse le solde disponible de votre portefeuille d’investissement.',
+    'Add funds to your investment wallet before starting this plan.':
+      'Ajoutez des fonds à votre portefeuille d’investissement avant de commencer ce plan.',
+    'Could not add funds. Try again.': 'Impossible d’ajouter les fonds. Réessayez.',
+    'Could not withdraw funds. Try again.': 'Impossible de retirer les fonds. Réessayez.',
+    'Could not start the investment. Try again.': 'Impossible de démarrer l’investissement. Réessayez.',
+    'Wallet request cancelled.': 'Demande de portefeuille annulée.',
+    'Could not cancel the wallet request.': 'Impossible d’annuler la demande de portefeuille.',
+    'Investment request cancelled.': 'Demande d’investissement annulée.',
+    'Could not cancel the investment request.': 'Impossible d’annuler la demande d’investissement.',
+    'Add funds pending': 'Ajout de fonds en attente',
+    'Withdrawal pending': 'Retrait en attente',
+    'Investment pending': 'Investissement en attente',
+    Matured: 'Échu',
+    'Your first step into investing — five times your capital after 30 days.':
+      'Votre premier pas dans l’investissement — cinq fois votre capital après 30 jours.',
+    'Our flagship plan — five times your capital after 60 days.':
+      'Notre plan phare — cinq fois votre capital après 60 jours.',
+  });
+
+  Object.assign(PHRASES.de, {
+    Investments: 'Investitionen',
+    'Futurebank Investments': 'Futurebank Investitionen',
+    'Put your money to work': 'Lass dein Geld arbeiten',
+    'Starter from $1,000 → $5,000 in 30 days. Plus from $10,000 → $50,000 in 60 days.':
+      'Starter ab 1.000 $ → 5.000 $ in 30 Tagen. Plus ab 10.000 $ → 50.000 $ in 60 Tagen.',
+    'Active plans': 'Aktive Pläne',
+    'View plans': 'Pläne ansehen',
+    Wealth: 'Vermögen',
+    'Grow your money with fixed-term plans. Fund your investment wallet, choose a plan, and let it mature.':
+      'Lass dein Geld mit Festlaufzeit-Plänen wachsen. Zahle in dein Investment-Wallet ein, wähle einen Plan und lass ihn reifen.',
+    'Investment wallet': 'Investment-Wallet',
+    'Available to invest': 'Verfügbar zum Investieren',
+    'Pending add funds': 'Ausstehende Einzahlungen',
+    'Pending withdrawals': 'Ausstehende Auszahlungen',
+    'Active invested': 'Aktiv investiert',
+    'Projected payout': 'Erwartete Auszahlung',
+    Withdraw: 'Auszahlen',
+    'Withdraw funds': 'Geld auszahlen',
+    'Investment plans': 'Investitionspläne',
+    'Fixed term': 'Feste Laufzeit',
+    'Your investments': 'Deine Investitionen',
+    'Wallet activity': 'Wallet-Aktivität',
+    'Plan returns and terms are set by Futurebank. Payouts are added to your investment wallet once your plan reaches maturity and processing is complete.':
+      'Renditen und Konditionen der Pläne werden von Futurebank festgelegt. Auszahlungen werden deinem Investment-Wallet gutgeschrieben, sobald dein Plan fällig ist und die Bearbeitung abgeschlossen ist.',
+    Invest: 'Investieren',
+    'Invest now': 'Jetzt investieren',
+    'Total payout': 'Gesamtauszahlung',
+    'No investment plans are available right now.': 'Derzeit sind keine Investitionspläne verfügbar.',
+    'No investments yet.': 'Noch keine Investitionen.',
+    'Choose a plan above to start investing.': 'Wähle oben einen Plan, um mit dem Investieren zu beginnen.',
+    'Started once processing is complete.': 'Startet, sobald die Bearbeitung abgeschlossen ist.',
+    'Cancel request': 'Anfrage stornieren',
+    Payout: 'Auszahlung',
+    'This investment was not completed. Your wallet balance is unchanged.':
+      'Diese Investition wurde nicht abgeschlossen. Dein Wallet-Guthaben bleibt unverändert.',
+    'This investment request was cancelled.': 'Diese Investitionsanfrage wurde storniert.',
+    'No wallet activity yet.': 'Noch keine Wallet-Aktivität.',
+    'Add funds to your investment wallet to start investing.':
+      'Zahle Geld in dein Investment-Wallet ein, um mit dem Investieren zu beginnen.',
+    Account: 'Konto',
+    'Add funds': 'Geld einzahlen',
+    'Wallet balance': 'Wallet-Guthaben',
+    'Available to withdraw': 'Verfügbar zur Auszahlung',
+    'Plan unavailable': 'Plan nicht verfügbar',
+    'Investment plan': 'Investitionsplan',
+    'Investment': 'Investition',
+    From: 'Von',
+    To: 'An',
+    Amount: 'Betrag',
+    'Amount to add': 'Einzahlungsbetrag',
+    'Withdrawal amount': 'Auszahlungsbetrag',
+    'The money leaves your account once processing is complete and appears in your investment wallet. You can cancel while it is pending.':
+      'Das Geld verlässt dein Konto, sobald die Bearbeitung abgeschlossen ist, und erscheint in deinem Investment-Wallet. Du kannst stornieren, solange die Anfrage ausstehend ist.',
+    'You do not have available investment wallet funds to withdraw.':
+      'Du hast kein verfügbares Guthaben im Investment-Wallet zur Auszahlung.',
+    'Add funds to your investment wallet, or wait for an active plan to mature and clear.':
+      'Zahle Geld in dein Investment-Wallet ein oder warte, bis ein aktiver Plan fällig und verrechnet wird.',
+    'Withdrawals are sent to your checking or savings account once processing is complete. Pending requests hold the amount in your wallet until then.':
+      'Auszahlungen werden auf dein Giro- oder Sparkonto überwiesen, sobald die Bearbeitung abgeschlossen ist. Ausstehende Anfragen halten den Betrag bis dahin in deinem Wallet.',
+    'This investment plan is no longer available.': 'Dieser Investitionsplan ist nicht mehr verfügbar.',
+    Term: 'Laufzeit',
+    Return: 'Rendite',
+    'Wallet available:': 'Im Wallet verfügbar:',
+    'Your investment starts once processing is complete and stays active until maturity. The payout is added to your investment wallet at maturity.':
+      'Deine Investition beginnt, sobald die Bearbeitung abgeschlossen ist, und bleibt bis zur Fälligkeit aktiv. Die Auszahlung wird bei Fälligkeit deinem Investment-Wallet gutgeschrieben.',
+    'Confirm investment': 'Investition bestätigen',
+    'Choose the account to add funds from.': 'Wähle das Konto, von dem eingezahlt wird.',
+    'Choose the account to withdraw to.': 'Wähle das Konto, auf das ausgezahlt wird.',
+    'That is more than your available investment wallet balance.':
+      'Das ist mehr als dein verfügbares Investment-Wallet-Guthaben.',
+    'Add funds to your investment wallet before starting this plan.':
+      'Zahle zuerst Geld in dein Investment-Wallet ein, um diesen Plan zu starten.',
+    'Could not add funds. Try again.': 'Geld konnte nicht eingezahlt werden. Versuche es erneut.',
+    'Could not withdraw funds. Try again.': 'Geld konnte nicht ausgezahlt werden. Versuche es erneut.',
+    'Could not start the investment. Try again.':
+      'Die Investition konnte nicht gestartet werden. Versuche es erneut.',
+    'Wallet request cancelled.': 'Wallet-Anfrage storniert.',
+    'Could not cancel the wallet request.': 'Die Wallet-Anfrage konnte nicht storniert werden.',
+    'Investment request cancelled.': 'Investitionsanfrage storniert.',
+    'Could not cancel the investment request.': 'Die Investitionsanfrage konnte nicht storniert werden.',
+    'Add funds pending': 'Einzahlung ausstehend',
+    'Withdrawal pending': 'Auszahlung ausstehend',
+    'Investment pending': 'Investition ausstehend',
+    Matured: 'Fällig',
+    'Your first step into investing — five times your capital after 30 days.':
+      'Dein erster Schritt ins Investieren — das Fünffache deines Kapitals nach 30 Tagen.',
+    'Our flagship plan — five times your capital after 60 days.':
+      'Unser Flaggschiff-Plan — das Fünffache deines Kapitals nach 60 Tagen.',
+  });
+
+  Object.assign(PHRASES.vi, {
+    Investments: 'Đầu tư',
+    'Futurebank Investments': 'Đầu tư Futurebank',
+    'Put your money to work': 'Để tiền của bạn sinh lời',
+    'Starter from $1,000 → $5,000 in 30 days. Plus from $10,000 → $50,000 in 60 days.':
+      'Starter từ $1,000 → $5,000 trong 30 ngày. Plus từ $10,000 → $50,000 trong 60 ngày.',
+    'Active plans': 'Gói đang hoạt động',
+    'View plans': 'Xem các gói',
+    Wealth: 'Tài sản',
+    'Grow your money with fixed-term plans. Fund your investment wallet, choose a plan, and let it mature.':
+      'Phát triển tiền của bạn với các gói kỳ hạn cố định. Nạp tiền vào ví đầu tư, chọn gói và chờ đến ngày đáo hạn.',
+    'Investment wallet': 'Ví đầu tư',
+    'Available to invest': 'Khả dụng để đầu tư',
+    'Pending add funds': 'Khoản nạp đang chờ xử lý',
+    'Pending withdrawals': 'Khoản rút đang chờ xử lý',
+    'Active invested': 'Đang đầu tư',
+    'Projected payout': 'Chi trả dự kiến',
+    Withdraw: 'Rút tiền',
+    'Withdraw funds': 'Rút tiền',
+    'Investment plans': 'Gói đầu tư',
+    'Fixed term': 'Kỳ hạn cố định',
+    'Your investments': 'Khoản đầu tư của bạn',
+    'Wallet activity': 'Hoạt động ví',
+    'Plan returns and terms are set by Futurebank. Payouts are added to your investment wallet once your plan reaches maturity and processing is complete.':
+      'Lợi nhuận và điều khoản của gói do Futurebank quy định. Khoản chi trả được thêm vào ví đầu tư của bạn khi gói đến ngày đáo hạn và hoàn tất xử lý.',
+    Invest: 'Đầu tư',
+    'Invest now': 'Đầu tư ngay',
+    'Total payout': 'Tổng chi trả',
+    'No investment plans are available right now.': 'Hiện không có gói đầu tư nào khả dụng.',
+    'No investments yet.': 'Chưa có khoản đầu tư nào.',
+    'Choose a plan above to start investing.': 'Chọn một gói ở trên để bắt đầu đầu tư.',
+    'Started once processing is complete.': 'Bắt đầu khi hoàn tất xử lý.',
+    'Cancel request': 'Hủy yêu cầu',
+    Payout: 'Chi trả',
+    'This investment was not completed. Your wallet balance is unchanged.':
+      'Khoản đầu tư này chưa được hoàn tất. Số dư ví của bạn không thay đổi.',
+    'This investment request was cancelled.': 'Yêu cầu đầu tư này đã bị hủy.',
+    'No wallet activity yet.': 'Chưa có hoạt động ví.',
+    'Add funds to your investment wallet to start investing.':
+      'Thêm tiền vào ví đầu tư để bắt đầu đầu tư.',
+    Account: 'Tài khoản',
+    'Add funds': 'Thêm tiền',
+    'Wallet balance': 'Số dư ví',
+    'Available to withdraw': 'Khả dụng để rút',
+    'Plan unavailable': 'Gói không khả dụng',
+    'Investment plan': 'Gói đầu tư',
+    'Investment': 'Đầu tư',
+    From: 'Từ',
+    To: 'Đến',
+    Amount: 'Số tiền',
+    'Amount to add': 'Số tiền muốn thêm',
+    'Withdrawal amount': 'Số tiền rút',
+    'The money leaves your account once processing is complete and appears in your investment wallet. You can cancel while it is pending.':
+      'Tiền sẽ rời tài khoản của bạn khi hoàn tất xử lý và xuất hiện trong ví đầu tư. Bạn có thể hủy khi yêu cầu còn chờ xử lý.',
+    'You do not have available investment wallet funds to withdraw.':
+      'Bạn không có tiền khả dụng trong ví đầu tư để rút.',
+    'Add funds to your investment wallet, or wait for an active plan to mature and clear.':
+      'Thêm tiền vào ví đầu tư hoặc chờ gói đang hoạt động đáo hạn và được thanh toán.',
+    'Withdrawals are sent to your checking or savings account once processing is complete. Pending requests hold the amount in your wallet until then.':
+      'Khoản rút sẽ được gửi vào tài khoản thanh toán hoặc tiết kiệm khi hoàn tất xử lý. Yêu cầu đang chờ xử lý sẽ giữ số tiền trong ví cho đến lúc đó.',
+    'This investment plan is no longer available.': 'Gói đầu tư này không còn khả dụng.',
+    Term: 'Kỳ hạn',
+    Return: 'Lợi nhuận',
+    'Wallet available:': 'Khả dụng trong ví:',
+    'Your investment starts once processing is complete and stays active until maturity. The payout is added to your investment wallet at maturity.':
+      'Khoản đầu tư bắt đầu khi hoàn tất xử lý và duy trì hoạt động cho đến ngày đáo hạn. Khoản chi trả được thêm vào ví đầu tư khi đáo hạn.',
+    'Confirm investment': 'Xác nhận đầu tư',
+    'Choose the account to add funds from.': 'Chọn tài khoản để thêm tiền.',
+    'Choose the account to withdraw to.': 'Chọn tài khoản để rút tiền về.',
+    'That is more than your available investment wallet balance.':
+      'Số tiền này lớn hơn số dư khả dụng trong ví đầu tư của bạn.',
+    'Add funds to your investment wallet before starting this plan.':
+      'Hãy thêm tiền vào ví đầu tư trước khi bắt đầu gói này.',
+    'Could not add funds. Try again.': 'Không thể thêm tiền. Hãy thử lại.',
+    'Could not withdraw funds. Try again.': 'Không thể rút tiền. Hãy thử lại.',
+    'Could not start the investment. Try again.': 'Không thể bắt đầu đầu tư. Hãy thử lại.',
+    'Wallet request cancelled.': 'Đã hủy yêu cầu ví.',
+    'Could not cancel the wallet request.': 'Không thể hủy yêu cầu ví.',
+    'Investment request cancelled.': 'Đã hủy yêu cầu đầu tư.',
+    'Could not cancel the investment request.': 'Không thể hủy yêu cầu đầu tư.',
+    'Add funds pending': 'Đang chờ thêm tiền',
+    'Withdrawal pending': 'Đang chờ rút tiền',
+    'Investment pending': 'Đang chờ đầu tư',
+    Matured: 'Đã đáo hạn',
+    'Your first step into investing — five times your capital after 30 days.':
+      'Bước đầu tiên để đầu tư — gấp năm lần vốn sau 30 ngày.',
+    'Our flagship plan — five times your capital after 60 days.':
+      'Gói chủ lực của chúng tôi — gấp năm lần vốn sau 60 ngày.',
+  });
+
+  Object.assign(PHRASES.th, {
+    Investments: 'การลงทุน',
+    'Futurebank Investments': 'การลงทุน Futurebank',
+    'Put your money to work': 'ให้เงินของคุณทำงาน',
+    'Starter from $1,000 → $5,000 in 30 days. Plus from $10,000 → $50,000 in 60 days.':
+      'Starter เริ่ม $1,000 → $5,000 ใน 30 วัน Plus เริ่ม $10,000 → $50,000 ใน 60 วัน',
+    'Active plans': 'แผนที่ใช้งานอยู่',
+    'View plans': 'ดูแผน',
+    Wealth: 'ความมั่งคั่ง',
+    'Grow your money with fixed-term plans. Fund your investment wallet, choose a plan, and let it mature.':
+      'เพิ่มเงินของคุณด้วยแผนระยะเวลาคงที่ เติมเงินเข้ากระเป๋าเพื่อการลงทุน เลือกแผน แล้วรอให้ครบกำหนด',
+    'Investment wallet': 'กระเป๋าเพื่อการลงทุน',
+    'Available to invest': 'ใช้ได้สำหรับการลงทุน',
+    'Pending add funds': 'การเติมเงินรอดำเนินการ',
+    'Pending withdrawals': 'การถอนรอดำเนินการ',
+    'Active invested': 'เงินลงทุนที่ใช้งานอยู่',
+    'Projected payout': 'เงินปันผลคาดการณ์',
+    Withdraw: 'ถอนเงิน',
+    'Withdraw funds': 'ถอนเงิน',
+    'Investment plans': 'แผนการลงทุน',
+    'Fixed term': 'ระยะเวลาคงที่',
+    'Your investments': 'การลงทุนของคุณ',
+    'Wallet activity': 'กิจกรรมในกระเป๋า',
+    'Plan returns and terms are set by Futurebank. Payouts are added to your investment wallet once your plan reaches maturity and processing is complete.':
+      'ผลตอบแทนและเงื่อนไขของแผนกำหนดโดย Futurebank เงินปันผลจะถูกเพิ่มเข้ากระเป๋าเพื่อการลงทุนเมื่อแผนครบกำหนดและดำเนินการเสร็จสิ้น',
+    Invest: 'ลงทุน',
+    'Invest now': 'ลงทุนเลย',
+    'Total payout': 'เงินปันผลรวม',
+    'No investment plans are available right now.': 'ไม่มีแผนการลงทุนที่ใช้ได้ในขณะนี้',
+    'No investments yet.': 'ยังไม่มีการลงทุน',
+    'Choose a plan above to start investing.': 'เลือกแผนด้านบนเพื่อเริ่มลงทุน',
+    'Started once processing is complete.': 'จะเริ่มเมื่อดำเนินการเสร็จสิ้น',
+    'Cancel request': 'ยกเลิกคำขอ',
+    Payout: 'เงินปันผล',
+    'This investment was not completed. Your wallet balance is unchanged.':
+      'การลงทุนนี้ไม่สำเร็จ ยอดเงินในกระเป๋าของคุณไม่เปลี่ยนแปลง',
+    'This investment request was cancelled.': 'คำขอลงทุนนี้ถูกยกเลิกแล้ว',
+    'No wallet activity yet.': 'ยังไม่มีกิจกรรมในกระเป๋า',
+    'Add funds to your investment wallet to start investing.':
+      'เติมเงินเข้ากระเป๋าเพื่อการลงทุนเพื่อเริ่มลงทุน',
+    Account: 'บัญชี',
+    'Add funds': 'เติมเงิน',
+    'Wallet balance': 'ยอดเงินในกระเป๋า',
+    'Available to withdraw': 'ใช้ได้สำหรับการถอน',
+    'Plan unavailable': 'แผนไม่พร้อมใช้งาน',
+    'Investment plan': 'แผนการลงทุน',
+    'Investment': 'การลงทุน',
+    From: 'จาก',
+    To: 'ไปยัง',
+    Amount: 'จำนวนเงิน',
+    'Amount to add': 'จำนวนเงินที่จะเติม',
+    'Withdrawal amount': 'จำนวนเงินที่ถอน',
+    'The money leaves your account once processing is complete and appears in your investment wallet. You can cancel while it is pending.':
+      'เงินจะออกจากบัญชีของคุณเมื่อดำเนินการเสร็จสิ้นและปรากฏในกระเป๋าเพื่อการลงทุน คุณยกเลิกได้ขณะรอดำเนินการ',
+    'You do not have available investment wallet funds to withdraw.':
+      'คุณไม่มีเงินที่ใช้ได้ในกระเป๋าเพื่อการลงทุนสำหรับการถอน',
+    'Add funds to your investment wallet, or wait for an active plan to mature and clear.':
+      'เติมเงินเข้ากระเป๋าเพื่อการลงทุน หรือรอให้แผนที่ใช้งานอยู่ครบกำหนดและเคลียร์',
+    'Withdrawals are sent to your checking or savings account once processing is complete. Pending requests hold the amount in your wallet until then.':
+      'การถอนจะถูกส่งเข้าบัญชีกระแสรายวันหรือออมทรัพย์เมื่อดำเนินการเสร็จสิ้น คำขอที่รอดำเนินการจะกันจำนวนเงินไว้ในกระเป๋าจนกว่าจะเสร็จ',
+    'This investment plan is no longer available.': 'แผนการลงทุนนี้ไม่พร้อมใช้งานแล้ว',
+    Term: 'ระยะเวลา',
+    Return: 'ผลตอบแทน',
+    'Wallet available:': 'ใช้ได้ในกระเป๋า:',
+    'Your investment starts once processing is complete and stays active until maturity. The payout is added to your investment wallet at maturity.':
+      'การลงทุนของคุณจะเริ่มเมื่อดำเนินการเสร็จสิ้นและคงสถานะจนครบกำหนด เงินปันผลจะถูกเพิ่มเข้ากระเป๋าเพื่อการลงทุนเมื่อครบกำหนด',
+    'Confirm investment': 'ยืนยันการลงทุน',
+    'Choose the account to add funds from.': 'เลือกบัญชีที่จะเติมเงิน',
+    'Choose the account to withdraw to.': 'เลือกบัญชีที่จะถอนเงินไป',
+    'That is more than your available investment wallet balance.':
+      'จำนวนนี้มากกว่ายอดที่ใช้ได้ในกระเป๋าเพื่อการลงทุนของคุณ',
+    'Add funds to your investment wallet before starting this plan.':
+      'โปรดเติมเงินเข้ากระเป๋าเพื่อการลงทุนก่อนเริ่มแผนนี้',
+    'Could not add funds. Try again.': 'ไม่สามารถเติมเงินได้ โปรดลองอีกครั้ง',
+    'Could not withdraw funds. Try again.': 'ไม่สามารถถอนเงินได้ โปรดลองอีกครั้ง',
+    'Could not start the investment. Try again.': 'ไม่สามารถเริ่มการลงทุนได้ โปรดลองอีกครั้ง',
+    'Wallet request cancelled.': 'ยกเลิกคำขอกระเป๋าแล้ว',
+    'Could not cancel the wallet request.': 'ไม่สามารถยกเลิกคำขอกระเป๋าได้',
+    'Investment request cancelled.': 'ยกเลิกคำขอลงทุนแล้ว',
+    'Could not cancel the investment request.': 'ไม่สามารถยกเลิกคำขอลงทุนได้',
+    'Add funds pending': 'เติมเงินรอดำเนินการ',
+    'Withdrawal pending': 'ถอนเงินรอดำเนินการ',
+    'Investment pending': 'ลงทุนรอดำเนินการ',
+    Matured: 'ครบกำหนด',
+    'Your first step into investing — five times your capital after 30 days.':
+      'ก้าวแรกสู่การลงทุน — เงินทุนของคุณเพิ่มเป็นห้าเท่าหลัง 30 วัน',
+    'Our flagship plan — five times your capital after 60 days.':
+      'แผนเรือธงของเรา — เงินทุนของคุณเพิ่มเป็นห้าเท่าหลัง 60 วัน',
+  });
+
+  // Manual funding, streamlined navigation and chat upgrade phrases.
+  Object.assign(PHRASES.es, {
+    Payment: 'Pago',
+    'Plan & budget': 'Plan y presupuesto',
+    'Loading bank transfer details…': 'Cargando los datos de transferencia bancaria…',
+    'Open Add funds again to load the current bank transfer details.':
+      'Vuelve a abrir Añadir fondos para cargar los datos actuales de transferencia bancaria.',
+    'Send a bank transfer': 'Envía una transferencia bancaria',
+    'Use these details for your investment wallet deposit.':
+      'Usa estos datos para tu depósito en la billetera de inversión.',
+    Bank: 'Banco',
+    'Account holder': 'Titular de la cuenta',
+    'SWIFT / BIC': 'SWIFT / BIC',
+    'Your funding reference': 'Tu referencia de financiación',
+    'Expires in': 'Expira en',
+    Expired: 'Caducada',
+    'Refresh reference': 'Renovar referencia',
+    'Refreshing…': 'Renovando…',
+    'Transfer the amount from your bank, then submit the sender details below. Proceed only if the countdown is still running — an expired reference needs a refresh. Funds appear in your investment wallet once processing is complete.':
+      'Transfiere el importe desde tu banco y luego envía los datos del remitente abajo. Continúa solo si la cuenta atrás sigue activa: una referencia caducada necesita renovarse. Los fondos aparecen en tu billetera de inversión cuando se completa el procesamiento.',
+    'Amount sent': 'Importe enviado',
+    'Sender name': 'Nombre del remitente',
+    'Sender bank': 'Banco remitente',
+    'Name on the sending account': 'Nombre de la cuenta emisora',
+    'Bank you sent the transfer from': 'Banco desde el que enviaste la transferencia',
+    'Submit transfer details': 'Enviar datos de la transferencia',
+    'New funding reference created.': 'Nueva referencia de financiación creada.',
+    'Enter an amount of at least $10.00.': 'Introduce un importe de al menos $10.00.',
+    'Enter the name on the sending account.': 'Introduce el nombre de la cuenta emisora.',
+    'Enter the bank you sent the transfer from.':
+      'Introduce el banco desde el que enviaste la transferencia.',
+    'Refresh Add funds to get a new funding reference.':
+      'Renueva Añadir fondos para obtener una nueva referencia de financiación.',
+    'This funding reference has expired. Refresh to get a new one.':
+      'Esta referencia de financiación ha caducado. Renueva para obtener una nueva.',
+    'Could not load bank transfer details. Close this window and try again.':
+      'No se pudieron cargar los datos de transferencia bancaria. Cierra esta ventana e inténtalo de nuevo.',
+    'Could not load bank transfer details.':
+      'No se pudieron cargar los datos de transferencia bancaria.',
+    'Choose a category…': 'Elige una categoría…',
+    'Or type a category': 'O escribe una categoría',
+    'Edit budget': 'Modificar el presupuesto',
+    'Update budget': 'Actualizar presupuesto',
+    'No category budgets yet.': 'Aún no hay presupuestos por categoría.',
+    'Profile photo': 'Foto de perfil',
+    'Contact details': 'Datos de contacto',
+    'Attach a file': 'Adjuntar un archivo',
+    'Remove attachment': 'Quitar archivo adjunto',
+    'Talk to a person': 'Hablar con una persona',
+    Assistant: 'Asistente',
+    'Futurebank Care agent': 'Agente de Futurebank Care',
+    'Connecting…': 'Conectando…',
+    'Attach a JPEG, PNG, WebP image or PDF file.':
+      'Adjunta una imagen JPEG, PNG, WebP o un archivo PDF.',
+    'Attachments must be smaller than 1.5 MB.':
+      'Los archivos adjuntos deben ser menores de 1,5 MB.',
+    'The attachment could not be read.': 'No se pudo leer el archivo adjunto.',
+  });
+
+  Object.assign(PHRASES.fr, {
+    Payment: 'Paiement',
+    'Plan & budget': 'Plan et budget',
+    'Loading bank transfer details…': 'Chargement des coordonnées de virement bancaire…',
+    'Open Add funds again to load the current bank transfer details.':
+      'Rouvrez Ajouter des fonds pour charger les coordonnées bancaires actuelles.',
+    'Send a bank transfer': 'Effectuez un virement bancaire',
+    'Use these details for your investment wallet deposit.':
+      'Utilisez ces coordonnées pour votre dépôt dans le portefeuille d’investissement.',
+    Bank: 'Banque',
+    'Account holder': 'Titulaire du compte',
+    'SWIFT / BIC': 'SWIFT / BIC',
+    'Your funding reference': 'Votre référence de financement',
+    'Expires in': 'Expire dans',
+    Expired: 'Expirée',
+    'Refresh reference': 'Actualiser la référence',
+    'Refreshing…': 'Actualisation…',
+    'Transfer the amount from your bank, then submit the sender details below. Proceed only if the countdown is still running — an expired reference needs a refresh. Funds appear in your investment wallet once processing is complete.':
+      'Virez le montant depuis votre banque, puis saisissez les informations de l’expéditeur ci-dessous. Continuez uniquement si le compte à rebours est toujours actif — une référence expirée doit être actualisée. Les fonds apparaissent dans votre portefeuille d’investissement dès que le traitement est terminé.',
+    'Amount sent': 'Montant envoyé',
+    'Sender name': 'Nom de l’expéditeur',
+    'Sender bank': 'Banque de l’expéditeur',
+    'Name on the sending account': 'Nom sur le compte émetteur',
+    'Bank you sent the transfer from': 'Banque depuis laquelle vous avez viré',
+    'Submit transfer details': 'Envoyer les informations du virement',
+    'New funding reference created.': 'Nouvelle référence de financement créée.',
+    'Enter an amount of at least $10.00.': 'Saisissez un montant d’au moins 10,00 $.',
+    'Enter the name on the sending account.': 'Saisissez le nom du compte émetteur.',
+    'Enter the bank you sent the transfer from.':
+      'Saisissez la banque depuis laquelle vous avez viré.',
+    'Refresh Add funds to get a new funding reference.':
+      'Actualisez Ajouter des fonds pour obtenir une nouvelle référence de financement.',
+    'This funding reference has expired. Refresh to get a new one.':
+      'Cette référence de financement a expiré. Actualisez pour en obtenir une nouvelle.',
+    'Could not load bank transfer details. Close this window and try again.':
+      'Impossible de charger les coordonnées de virement bancaire. Fermez cette fenêtre et réessayez.',
+    'Could not load bank transfer details.':
+      'Impossible de charger les coordonnées de virement bancaire.',
+    'Choose a category…': 'Choisissez une catégorie…',
+    'Or type a category': 'Ou saisissez une catégorie',
+    'Edit budget': 'Modifier le budget',
+    'Update budget': 'Mettre à jour le budget',
+    'No category budgets yet.': 'Aucun budget par catégorie pour le moment.',
+    'Profile photo': 'Photo de profil',
+    'Contact details': 'Coordonnées',
+    'Attach a file': 'Joindre un fichier',
+    'Remove attachment': 'Retirer la pièce jointe',
+    'Talk to a person': 'Parler à une personne',
+    Assistant: 'Assistant',
+    'Futurebank Care agent': 'Agent Futurebank Care',
+    'Connecting…': 'Connexion…',
+    'Attach a JPEG, PNG, WebP image or PDF file.':
+      'Joignez une image JPEG, PNG, WebP ou un fichier PDF.',
+    'Attachments must be smaller than 1.5 MB.':
+      'Les pièces jointes doivent être inférieures à 1,5 Mo.',
+    'The attachment could not be read.': 'La pièce jointe n’a pas pu être lue.',
+  });
+
+  Object.assign(PHRASES.de, {
+    Payment: 'Zahlung',
+    'Plan & budget': 'Plan & Budget',
+    'Loading bank transfer details…': 'Banküberweisungsdaten werden geladen…',
+    'Open Add funds again to load the current bank transfer details.':
+      'Öffne „Geld einzahlen“ erneut, um die aktuellen Banküberweisungsdaten zu laden.',
+    'Send a bank transfer': 'Sende eine Banküberweisung',
+    'Use these details for your investment wallet deposit.':
+      'Verwende diese Daten für deine Einzahlung in das Investment-Wallet.',
+    Bank: 'Bank',
+    'Account holder': 'Kontoinhaber',
+    'SWIFT / BIC': 'SWIFT / BIC',
+    'Your funding reference': 'Deine Finanzierungsreferenz',
+    'Expires in': 'Läuft ab in',
+    Expired: 'Abgelaufen',
+    'Refresh reference': 'Referenz erneuern',
+    'Refreshing…': 'Wird erneuert…',
+    'Transfer the amount from your bank, then submit the sender details below. Proceed only if the countdown is still running — an expired reference needs a refresh. Funds appear in your investment wallet once processing is complete.':
+      'Überweise den Betrag von deiner Bank und gib unten die Angaben zum Absender ein. Fahre nur fort, wenn der Countdown noch läuft — eine abgelaufene Referenz muss erneuert werden. Die Mittel erscheinen in deinem Investment-Wallet, sobald die Bearbeitung abgeschlossen ist.',
+    'Amount sent': 'Gesendeter Betrag',
+    'Sender name': 'Name des Absenders',
+    'Sender bank': 'Bank des Absenders',
+    'Name on the sending account': 'Name des sendenden Kontos',
+    'Bank you sent the transfer from': 'Bank, von der du überwiesen hast',
+    'Submit transfer details': 'Überweisungsdaten senden',
+    'New funding reference created.': 'Neue Finanzierungsreferenz erstellt.',
+    'Enter an amount of at least $10.00.': 'Gib einen Betrag von mindestens 10,00 $ ein.',
+    'Enter the name on the sending account.': 'Gib den Namen des sendenden Kontos ein.',
+    'Enter the bank you sent the transfer from.':
+      'Gib die Bank an, von der du überwiesen hast.',
+    'Refresh Add funds to get a new funding reference.':
+      'Erneuere „Geld einzahlen“, um eine neue Finanzierungsreferenz zu erhalten.',
+    'This funding reference has expired. Refresh to get a new one.':
+      'Diese Finanzierungsreferenz ist abgelaufen. Erneuere sie, um eine neue zu erhalten.',
+    'Could not load bank transfer details. Close this window and try again.':
+      'Banküberweisungsdaten konnten nicht geladen werden. Schließe dieses Fenster und versuche es erneut.',
+    'Could not load bank transfer details.':
+      'Banküberweisungsdaten konnten nicht geladen werden.',
+    'Choose a category…': 'Kategorie wählen…',
+    'Or type a category': 'Oder Kategorie eingeben',
+    'Edit budget': 'Budget bearbeiten',
+    'Update budget': 'Budget aktualisieren',
+    'No category budgets yet.': 'Noch keine Budgets pro Kategorie.',
+    'Profile photo': 'Profilbild',
+    'Contact details': 'Kontaktdaten',
+    'Attach a file': 'Datei anhängen',
+    'Remove attachment': 'Anhang entfernen',
+    'Talk to a person': 'Mit einer Person sprechen',
+    Assistant: 'Assistent',
+    'Futurebank Care agent': 'Futurebank Care Mitarbeiter',
+    'Connecting…': 'Verbinden…',
+    'Attach a JPEG, PNG, WebP image or PDF file.':
+      'Hänge ein JPEG-, PNG- oder WebP-Bild oder eine PDF-Datei an.',
+    'Attachments must be smaller than 1.5 MB.': 'Anhänge müssen kleiner als 1,5 MB sein.',
+    'The attachment could not be read.': 'Der Anhang konnte nicht gelesen werden.',
+  });
+
+  Object.assign(PHRASES.vi, {
+    Payment: 'Thanh toán',
+    'Plan & budget': 'Kế hoạch & ngân sách',
+    'Loading bank transfer details…': 'Đang tải thông tin chuyển khoản ngân hàng…',
+    'Open Add funds again to load the current bank transfer details.':
+      'Mở lại Thêm tiền để tải thông tin chuyển khoản ngân hàng hiện tại.',
+    'Send a bank transfer': 'Gửi chuyển khoản ngân hàng',
+    'Use these details for your investment wallet deposit.':
+      'Dùng thông tin này để nạp tiền vào ví đầu tư của bạn.',
+    Bank: 'Ngân hàng',
+    'Account holder': 'Chủ tài khoản',
+    'SWIFT / BIC': 'SWIFT / BIC',
+    'Your funding reference': 'Mã tham chiếu nạp tiền của bạn',
+    'Expires in': 'Hết hạn sau',
+    Expired: 'Đã hết hạn',
+    'Refresh reference': 'Làm mới mã tham chiếu',
+    'Refreshing…': 'Đang làm mới…',
+    'Transfer the amount from your bank, then submit the sender details below. Proceed only if the countdown is still running — an expired reference needs a refresh. Funds appear in your investment wallet once processing is complete.':
+      'Hãy chuyển số tiền từ ngân hàng của bạn, sau đó gửi thông tin người gửi bên dưới. Chỉ tiếp tục nếu đồng hồ đếm ngược vẫn đang chạy — mã tham chiếu hết hạn cần được làm mới. Tiền sẽ xuất hiện trong ví đầu tư khi hoàn tất xử lý.',
+    'Amount sent': 'Số tiền đã gửi',
+    'Sender name': 'Tên người gửi',
+    'Sender bank': 'Ngân hàng người gửi',
+    'Name on the sending account': 'Tên trên tài khoản gửi',
+    'Bank you sent the transfer from': 'Ngân hàng bạn đã chuyển tiền',
+    'Submit transfer details': 'Gửi thông tin chuyển khoản',
+    'New funding reference created.': 'Đã tạo mã tham chiếu nạp tiền mới.',
+    'Enter an amount of at least $10.00.': 'Nhập số tiền ít nhất $10.00.',
+    'Enter the name on the sending account.': 'Nhập tên trên tài khoản gửi.',
+    'Enter the bank you sent the transfer from.': 'Nhập ngân hàng bạn đã chuyển tiền.',
+    'Refresh Add funds to get a new funding reference.':
+      'Làm mới Thêm tiền để nhận mã tham chiếu nạp tiền mới.',
+    'This funding reference has expired. Refresh to get a new one.':
+      'Mã tham chiếu nạp tiền này đã hết hạn. Làm mới để nhận mã mới.',
+    'Could not load bank transfer details. Close this window and try again.':
+      'Không thể tải thông tin chuyển khoản ngân hàng. Đóng cửa sổ này và thử lại.',
+    'Could not load bank transfer details.':
+      'Không thể tải thông tin chuyển khoản ngân hàng.',
+    'Choose a category…': 'Chọn danh mục…',
+    'Or type a category': 'Hoặc nhập danh mục',
+    'Edit budget': 'Sửa ngân sách',
+    'Update budget': 'Cập nhật ngân sách',
+    'No category budgets yet.': 'Chưa có ngân sách theo danh mục.',
+    'Profile photo': 'Ảnh đại diện',
+    'Contact details': 'Thông tin liên hệ',
+    'Attach a file': 'Đính kèm tệp',
+    'Remove attachment': 'Xóa tệp đính kèm',
+    'Talk to a person': 'Trao đổi với nhân viên',
+    Assistant: 'Trợ lý',
+    'Futurebank Care agent': 'Nhân viên Futurebank Care',
+    'Connecting…': 'Đang kết nối…',
+    'Attach a JPEG, PNG, WebP image or PDF file.':
+      'Đính kèm ảnh JPEG, PNG, WebP hoặc tệp PDF.',
+    'Attachments must be smaller than 1.5 MB.': 'Tệp đính kèm phải nhỏ hơn 1,5 MB.',
+    'The attachment could not be read.': 'Không thể đọc tệp đính kèm.',
+  });
+
+  Object.assign(PHRASES.th, {
+    Payment: 'การชำระเงิน',
+    'Plan & budget': 'วางแผนและงบประมาณ',
+    'Loading bank transfer details…': 'กำลังโหลดรายละเอียดการโอนเงินผ่านธนาคาร…',
+    'Open Add funds again to load the current bank transfer details.':
+      'เปิด เพิ่มเงิน อีกครั้งเพื่อโหลดรายละเอียดการโอนเงินผ่านธนาคารปัจจุบัน',
+    'Send a bank transfer': 'โอนเงินผ่านธนาคาร',
+    'Use these details for your investment wallet deposit.':
+      'ใช้รายละเอียดนี้สำหรับการฝากเงินเข้ากระเป๋าเพื่อการลงทุน',
+    Bank: 'ธนาคาร',
+    'Account holder': 'ชื่อบัญชี',
+    'SWIFT / BIC': 'SWIFT / BIC',
+    'Your funding reference': 'รหัสอ้างอิงการเติมเงินของคุณ',
+    'Expires in': 'หมดอายุใน',
+    Expired: 'หมดอายุแล้ว',
+    'Refresh reference': 'รีเฟรชรหัสอ้างอิง',
+    'Refreshing…': 'กำลังรีเฟรช…',
+    'Transfer the amount from your bank, then submit the sender details below. Proceed only if the countdown is still running — an expired reference needs a refresh. Funds appear in your investment wallet once processing is complete.':
+      'โอนจำนวนเงินจากธนาคารของคุณ แล้วกรอกรายละเอียดผู้โอนด้านล่าง ดำเนินการต่อเฉพาะเมื่อตัวนับเวลายังทำงานอยู่ — รหัสอ้างอิงที่หมดอายุต้องรีเฟรช เงินจะปรากฏในกระเป๋าเพื่อการลงทุนเมื่อดำเนินการเสร็จสิ้น',
+    'Amount sent': 'จำนวนเงินที่โอน',
+    'Sender name': 'ชื่อผู้โอน',
+    'Sender bank': 'ธนาคารผู้โอน',
+    'Name on the sending account': 'ชื่อบัญชีต้นทาง',
+    'Bank you sent the transfer from': 'ธนาคารที่คุณโอนเงินมา',
+    'Submit transfer details': 'ส่งรายละเอียดการโอน',
+    'New funding reference created.': 'สร้างรหัสอ้างอิงการเติมเงินใหม่แล้ว',
+    'Enter an amount of at least $10.00.': 'กรอกจำนวนเงินอย่างน้อย $10.00',
+    'Enter the name on the sending account.': 'กรอกชื่อบัญชีต้นทาง',
+    'Enter the bank you sent the transfer from.': 'กรอกธนาคารที่คุณโอนเงินมา',
+    'Refresh Add funds to get a new funding reference.':
+      'รีเฟรช เติมเงิน เพื่อรับรหัสอ้างอิงการเติมเงินใหม่',
+    'This funding reference has expired. Refresh to get a new one.':
+      'รหัสอ้างอิงการเติมเงินนี้หมดอายุแล้ว รีเฟรชเพื่อรับรหัสใหม่',
+    'Could not load bank transfer details. Close this window and try again.':
+      'ไม่สามารถโหลดรายละเอียดการโอนเงินผ่านธนาคารได้ ปิดหน้าต่างนี้แล้วลองอีกครั้ง',
+    'Could not load bank transfer details.':
+      'ไม่สามารถโหลดรายละเอียดการโอนเงินผ่านธนาคารได้',
+    'Choose a category…': 'เลือกหมวดหมู่…',
+    'Or type a category': 'หรือพิมพ์หมวดหมู่',
+    'Edit budget': 'แก้ไขงบประมาณ',
+    'Update budget': 'อัปเดตงบประมาณ',
+    'No category budgets yet.': 'ยังไม่มีงบประมาณตามหมวดหมู่',
+    'Profile photo': 'รูปโปรไฟล์',
+    'Contact details': 'ข้อมูลติดต่อ',
+    'Attach a file': 'แนบไฟล์',
+    'Remove attachment': 'ลบไฟล์แนบ',
+    'Talk to a person': 'คุยกับเจ้าหน้าที่',
+    Assistant: 'ผู้ช่วย',
+    'Futurebank Care agent': 'เจ้าหน้าที่ Futurebank Care',
+    'Connecting…': 'กำลังเชื่อมต่อ…',
+    'Attach a JPEG, PNG, WebP image or PDF file.':
+      'แนบรูปภาพ JPEG, PNG, WebP หรือไฟล์ PDF',
+    'Attachments must be smaller than 1.5 MB.': 'ไฟล์แนบต้องมีขนาดเล็กกว่า 1.5 MB',
+    'The attachment could not be read.': 'ไม่สามารถอ่านไฟล์แนบได้',
   });
 
   // Phrases assembled from data at runtime.
