@@ -16,6 +16,7 @@
     loans: [],
     notifications: [],
     support: [],
+    faqs: [],
     supportOnline: false,
     supportUnread: 0,
     deposits: [],
@@ -24,6 +25,17 @@
     redemptions: [],
     recentRecipients: [],
     offers: [],
+    investments: {
+      wallet: {
+        balanceCents: 0, availableCents: 0, pendingDepositCents: 0,
+        pendingWithdrawalCents: 0, pendingInvestmentCents: 0,
+        activeInvestCents: 0, activePayoutCents: 0,
+      },
+      plans: [],
+      investments: [],
+      transfers: [],
+    },
+    funding: { details: null, session: null, serverNow: 0, loadedAt: 0 },
     loginEvents: [],
     sessions: [],
     spending: { monthStart: '', totalCents: 0, categories: [] },
@@ -46,6 +58,7 @@
   const totalBalanceEl = document.getElementById('totalBalance');
   const availableBalanceEl = document.getElementById('availableBalance');
   const acctStripEl = document.getElementById('acctStrip');
+  const homeCardShowcaseEl = document.getElementById('homeCardShowcase');
   const accountsRowsEl = document.getElementById('accountsRows');
   const activityListEl = document.getElementById('activityList');
 
@@ -56,6 +69,41 @@
   const lastLoginMetaEl = document.getElementById('lastLoginMeta');
   const passwordMetaEl = document.getElementById('passwordMeta');
   const pinMetaEl = document.getElementById('pinMeta');
+
+  const supportOverlay = document.getElementById('supportOverlay');
+  const supportCenterScreen = document.getElementById('supportCenterScreen');
+  const supportChatScreen = document.getElementById('supportChatScreen');
+  const supportScrollEl = document.getElementById('supportScroll');
+  const supportGreetingEl = document.getElementById('supportGreeting');
+  const supportHeroStatusEl = document.getElementById('supportHeroStatus');
+  const supportPillStatusEl = document.getElementById('supportPillStatus');
+  const supportRecentListEl = document.getElementById('supportRecentList');
+  const supportFaqTabsEl = document.getElementById('supportFaqTabs');
+  const supportFaqListEl = document.getElementById('supportFaqList');
+  const supportCatSheetEl = document.getElementById('supportCatSheet');
+  const supportCatScrimEl = document.getElementById('supportCatScrim');
+  const supportCatCloseEl = document.getElementById('supportCatClose');
+  const supportSheetStatusEl = document.getElementById('supportSheetStatus');
+  const supportChatBodyEl = document.getElementById('supportChatBody');
+  const supportChatMessagesEl = document.getElementById('supportChatMessages');
+  const supportIntroTextEl = document.getElementById('supportIntroText');
+  const supportTypingEl = document.getElementById('supportTyping');
+  const supportSuggestEl = document.getElementById('supportSuggest');
+  const supportChatCategoryEl = document.getElementById('supportChatCategory');
+  const supportChatStatusEl = document.getElementById('supportChatStatus');
+  const supportChatInputEl = document.getElementById('supportChatInput');
+  const supportChatFormEl = document.getElementById('supportChatForm');
+  const supportSendBtnEl = document.getElementById('supportSendBtn');
+  const supportChatErrorEl = document.getElementById('supportChatError');
+  const supportChatFileEl = document.getElementById('supportChatFile');
+  const supportAttachPreviewEl = document.getElementById('supportAttachPreview');
+  const supportHandoffBtnEl = document.getElementById('supportHandoffBtn');
+  const supportTileBadgeEl = document.getElementById('supportTileBadge');
+
+  [supportGreetingEl, supportHeroStatusEl, supportPillStatusEl, supportChatStatusEl,
+    supportSheetStatusEl, supportChatCategoryEl, supportIntroTextEl].forEach((el) => {
+    if (el) el.setAttribute('data-i18n-skip', '');
+  });
 
   let lastFocus = null;
   let toastTimer = 0;
@@ -133,6 +181,34 @@
   }[brand] || 'Card');
 
   const CARD_BRANDS = ['visa', 'mastercard', 'amex', 'discover', 'other'];
+
+  function cardVisualHtml(card) {
+    const rawBrand = String((card && card.cardBrand) || 'other').toLowerCase();
+    const brand = CARD_BRANDS.includes(rawBrand) ? rawBrand : 'other';
+    const cardClass = brand === 'amex'
+      ? 'card-visual card-visual--amex card-visual--amex-blue'
+      : `card-visual card-visual--${esc(brand)}`;
+    const wordmark = brand === 'amex' ? 'AMEX' : cardBrandLabel(brand);
+    const last4 = String((card && card.last4) || '').replace(/\D/g, '').slice(-4) || '••••';
+    const holder = (card && card.cardholderName) || (state.user && state.user.name) || 'Futurebank Customer';
+    return `
+      <div class="${cardClass}">
+        <div class="card-visual__top">
+          <span class="card-visual__brand">${esc(cardBrandLabel(brand))}</span>
+          <span class="card-visual__mark" aria-hidden="true"><svg class="icon"><use href="#i-mark"/></svg></span>
+        </div>
+        <div class="card-visual__mid">
+          <span class="card-visual__chip" aria-hidden="true"></span>
+          <span class="card-visual__waves" aria-hidden="true"><svg class="icon"><use href="#i-wifi"/></svg></span>
+        </div>
+        <span class="card-visual__num">•••• •••• •••• ${esc(last4)}</span>
+        <div class="card-visual__bottom">
+          <span class="card-visual__label"><span>Card holder</span><strong class="card-visual__holder" data-i18n-skip>${esc(holder)}</strong></span>
+          <span class="card-visual__label card-visual__label--exp"><span>Expires</span><strong class="card-visual__exp">${esc((card && card.cardExpiry) || '—')}</strong></span>
+          <span class="card-visual__wordmark">${esc(wordmark)}</span>
+        </div>
+      </div>`;
+  }
 
   const palette = [
     ['#fdf0e3', '#a9611a'],
@@ -281,6 +357,13 @@
     state.redemptions = data.redemptions || [];
     state.recentRecipients = data.recentRecipients || [];
     state.offers = data.offers || [];
+    const inv = data.investments || {};
+    state.investments = {
+      wallet: inv.wallet || state.investments.wallet,
+      plans: inv.plans || [],
+      investments: inv.investments || [],
+      transfers: inv.transfers || [],
+    };
     state.loginEvents = data.loginEvents || [];
     state.sessions = data.sessions || [];
     state.spending = data.spending || state.spending;
@@ -771,6 +854,20 @@
     const card = state.accounts.find((a) => a.type === 'card');
     const cardBody = document.getElementById('cardBody');
     const cardStatus = document.getElementById('cardStatus');
+    if (homeCardShowcaseEl) {
+      if (card) {
+        homeCardShowcaseEl.hidden = false;
+        homeCardShowcaseEl.innerHTML = `
+          ${cardVisualHtml(card)}
+          <div class="home-card__foot">
+            <span class="home-card__meta" data-i18n-skip>${esc(card.name)}${card.meta ? ' · ' + esc(card.meta) : ''}</span>
+            <button class="link" type="button" data-screen="card">Manage card</button>
+          </div>`;
+      } else {
+        homeCardShowcaseEl.hidden = true;
+        homeCardShowcaseEl.innerHTML = '';
+      }
+    }
     if (cardBody) {
       const request = state.cardRequest;
       if (!card) {
@@ -792,12 +889,7 @@
         const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
         if (cardStatus) cardStatus.textContent = card.status === 'frozen' ? 'Locked' : 'Active';
         cardBody.innerHTML = `
-          <div class="card-visual card-visual--${esc(card.cardBrand || 'other')}">
-            <span class="card-visual__brand">${esc(cardBrandLabel(card.cardBrand))}</span>
-            <span class="card-visual__num">•••• •••• •••• ${esc(card.last4)}</span>
-            <span class="card-visual__holder" data-i18n-skip>${esc(card.cardholderName || state.user.name)}</span>
-            <span class="card-visual__exp">${esc(card.cardExpiry || '—')}</span>
-          </div>
+          ${cardVisualHtml(card)}
           <p class="offer__desc" data-i18n-skip>${esc(card.name)}${card.meta ? ' · ' + esc(card.meta) : ''}</p>
           ${limit
             ? `<div class="meter meter--lg"><span style="width:${pct}%"></span></div>
@@ -806,6 +898,208 @@
           <button class="btn ${card.status === 'frozen' ? 'btn--primary' : 'btn--ghost'} btn--wide" style="margin-top:12px" data-action="lock-card" data-id="${card.id}" data-locked="${card.status === 'frozen' ? 'false' : 'true'}">
             ${card.status === 'frozen' ? 'Unlock card' : 'Lock card'}
           </button>`;
+      }
+    }
+  }
+
+  const investStatusLabel = (status) => {
+    if (status === 'completed') return 'Cleared';
+    if (status === 'declined') return 'Not completed';
+    if (status === 'cancelled') return 'Cancelled';
+    if (status === 'active') return 'Active';
+    if (status === 'matured') return 'Matured';
+    if (status === 'pending') return 'Pending';
+    return status;
+  };
+
+  const investStatusClass = (status) => {
+    if (status === 'completed' || status === 'matured' || status === 'active') return 'active';
+    if (status === 'declined' || status === 'cancelled') return 'suspended';
+    return 'pending';
+  };
+
+  const investTerm = (days) => i18nText('investTerm', { days }, `${days} days`);
+
+  const investMultiple = (plan) => {
+    const ratio = Number(plan.payoutCents || 0) / Math.max(1, Number(plan.investCents || 0));
+    const text = Number.isInteger(ratio) ? `${ratio}×` : `${ratio.toFixed(1)}×`;
+    return i18nText('investMultiple', { multiple: text }, `${text} return`);
+  };
+
+  function renderInvestments() {
+    const data = state.investments || {};
+    const wallet = data.wallet || {};
+    const plans = data.plans || [];
+    const investments = data.investments || [];
+    const transfers = data.transfers || [];
+
+    const active = investments.filter((i) => i.status === 'active');
+    const pending = investments.filter((i) => i.status === 'pending');
+    const activeCount = active.length + pending.length;
+
+    const setText = (id, value) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = value;
+    };
+
+    setText('teaserWalletBalance', usd(wallet.balanceCents));
+    setText('teaserActiveCount', String(activeCount));
+    setText('investWalletBalance', usd(wallet.balanceCents));
+    setText('investWalletAvailable', usd(wallet.availableCents));
+    setText('investPendingDeposits', usd(wallet.pendingDepositCents));
+    setText('investPendingWithdrawals', usd(wallet.pendingWithdrawalCents));
+    setText('investActiveInvested', usd(wallet.activeInvestCents));
+    setText('investActivePayout', usd(wallet.activePayoutCents));
+
+    const withdrawBtn = document.querySelector('[data-sheet="invest-withdraw"].btn');
+    if (withdrawBtn) withdrawBtn.disabled = Number(wallet.availableCents || 0) <= 0;
+
+    const planList = document.getElementById('investPlanList');
+    if (planList) {
+      if (!plans.length) {
+        planList.innerHTML = '<p class="empty">No investment plans are available right now.</p>';
+      } else {
+        planList.innerHTML = plans.map((plan) => {
+          const accent = ['emerald', 'navy', 'blue', 'violet', 'amber', 'slate'].includes(plan.accent)
+            ? plan.accent
+            : 'emerald';
+          const planIcon = ['trend', 'building', 'chart', 'coins', 'pie', 'sparkle'].includes(plan.icon)
+            ? plan.icon
+            : 'trend';
+          return `
+            <article class="plan-card plan-card--${accent}">
+              <div class="plan-card__top">
+                <span class="plan-card__icon" aria-hidden="true"><svg class="icon"><use href="#i-${planIcon}"/></svg></span>
+                <span class="plan-card__name">${esc(plan.name)}</span>
+                <span class="plan-card__mult">${esc(investMultiple(plan))}</span>
+              </div>
+              <p class="plan-card__tagline">${esc(plan.tagline || '')}</p>
+              <div class="plan-card__numbers">
+                <div>
+                  <span class="plan-card__label">Invest</span>
+                  <strong class="amount">${usd(plan.investCents)}</strong>
+                </div>
+                <span class="plan-card__arrow" aria-hidden="true"><svg class="icon"><use href="#i-trend"/></svg></span>
+                <div>
+                  <span class="plan-card__label">Total payout</span>
+                  <strong class="amount">${usd(plan.payoutCents)}</strong>
+                </div>
+              </div>
+              <div class="plan-card__foot">
+                <span class="plan-card__term">
+                  <svg class="icon"><use href="#i-clock"/></svg>
+                  <span>${esc(investTerm(plan.termDays))}</span>
+                </span>
+                <button class="btn btn--primary plan-card__cta" type="button" data-sheet="invest-plan" data-plan-id="${plan.id}">
+                  Invest now
+                </button>
+              </div>
+            </article>`;
+        }).join('');
+      }
+    }
+
+    const holdingCount = document.getElementById('investHoldingCount');
+    if (holdingCount) holdingCount.textContent = investments.length
+      ? i18nCount('investPlans', investments.length, `${investments.length} plans`)
+      : '';
+
+    const investList = document.getElementById('investList');
+    if (investList) {
+      if (!investments.length) {
+        investList.innerHTML = `
+          <li class="invest-empty">
+            <span class="invest-empty__ic"><svg class="icon"><use href="#i-trend"/></svg></span>
+            <p class="empty">No investments yet.</p>
+            <p class="fine">Choose a plan above to start investing.</p>
+          </li>`;
+      } else {
+        investList.innerHTML = investments.map((item) => {
+          const statusClass = investStatusClass(item.status);
+          let detail = '';
+          if (item.status === 'pending') {
+            detail = `<p class="invest-item__note">Started once processing is complete.</p>
+              <div class="invest-item__foot">
+                <span class="invest-item__when">${esc(whenLabel(item.createdAt))}</span>
+                <button class="link link--danger" type="button" data-action="cancel-investment" data-id="${item.id}">Cancel request</button>
+              </div>`;
+          } else if (item.status === 'active') {
+            const start = Date.parse(item.startedAt || item.createdAt);
+            const end = Date.parse(item.maturesAt || item.createdAt);
+            const now = Date.now();
+            const pct = end > start ? Math.min(100, Math.max(2, Math.round(((now - start) / (end - start)) * 100))) : 2;
+            detail = `<div class="invest-progress"><span style="width:${pct}%"></span></div>
+              <div class="invest-item__foot">
+                <span class="invest-item__when">${esc(i18nText('investMaturesOn', { date: dateOnly(item.maturesAt) }, `Matures ${dateOnly(item.maturesAt)}`))}</span>
+                <span class="invest-item__payout">Payout <strong class="amount">${usd(item.payoutCents)}</strong></span>
+              </div>`;
+          } else if (item.status === 'matured') {
+            const cleared = item.maturedAt
+              ? i18nText('investPayoutClearedOn', { date: dateOnly(item.maturedAt) }, `Payout cleared to your investment wallet on ${dateOnly(item.maturedAt)}.`)
+              : i18nText('investPayoutCleared', {}, 'Payout cleared to your investment wallet.');
+            detail = `<p class="invest-item__note">${esc(cleared)}</p>`;
+          } else if (item.status === 'declined') {
+            detail = '<p class="invest-item__note">This investment was not completed. Your wallet balance is unchanged.</p>';
+          } else {
+            detail = '<p class="invest-item__note">This investment request was cancelled.</p>';
+          }
+          return `
+            <li class="invest-item">
+              <div class="invest-item__head">
+                <span class="invest-item__ic plan-card--${['emerald', 'navy', 'blue', 'violet', 'amber', 'slate'].includes(item.status) ? 'emerald' : ''}">
+                  <svg class="icon"><use href="#i-trend"/></svg>
+                </span>
+                <div class="invest-item__main">
+                  <strong class="invest-item__name">${esc(item.planName)}</strong>
+                  <span class="invest-item__meta">
+                    <span class="amount">${usd(item.investCents)}</span>
+                    <span class="arrow" aria-hidden="true">→</span>
+                    <span class="amount">${usd(item.payoutCents)}</span>
+                    <span>·</span>
+                    <span>${esc(investTerm(item.termDays))}</span>
+                  </span>
+                </div>
+                <span class="pill pill--${statusClass}">${esc(investStatusLabel(item.status))}</span>
+              </div>
+              ${detail}
+            </li>`;
+        }).join('');
+      }
+    }
+
+    const transferCount = document.getElementById('investTransferCount');
+    if (transferCount) transferCount.textContent = transfers.length
+      ? i18nCount('investRequests', transfers.length, `${transfers.length} requests`)
+      : '';
+
+    const transferList = document.getElementById('investTransferList');
+    if (transferList) {
+      if (!transfers.length) {
+        transferList.innerHTML = `
+          <li class="invest-empty invest-empty--row">
+            <p class="empty">No wallet activity yet.</p>
+            <p class="fine">Add funds to your investment wallet to start investing.</p>
+          </li>`;
+      } else {
+        transferList.innerHTML = transfers.map((t) => {
+          const deposit = t.direction === 'deposit';
+          const statusLabel = investStatusLabel(t.status);
+          const pending = t.status === 'pending';
+          return `
+            <li>
+              <div class="row row--static">
+                <span class="row__ic ${deposit ? 'tint-emerald' : 'tint-amber'}">
+                  <svg class="icon"><use href="#${deposit ? 'i-plus' : 'i-swap'}"/></svg>
+                </span>
+                <span class="row__main">
+                  <span class="row__name"><span>${deposit ? 'Add funds' : 'Withdraw'}</span> · <span class="amount">${usd(t.amountCents)}</span></span>
+                  <span class="row__meta"><span data-i18n-skip>${esc(t.accountName || 'Account')}${t.accountLast4 ? ` ••${t.accountLast4}` : ''}</span> · ${esc(whenLabel(t.createdAt))} · ${esc(statusLabel)}</span>
+                </span>
+                <span class="pill pill--${investStatusClass(t.status)}">${esc(statusLabel)}</span>
+                ${pending ? `<button class="link" type="button" data-action="cancel-invest-transfer" data-id="${t.id}">Cancel</button>` : ''}
+              </div>
+            </li>`;
+        }).join('');
       }
     }
   }
@@ -823,31 +1117,47 @@
     renderLoans();
     renderPlan();
     renderOffers();
+    renderInvestments();
     renderSupportBadge();
   }
 
   // ----------------------------------------------------------------- sheet
 
   function openSheet(key, data) {
+    if (key === 'support') {
+      if (sheet.classList.contains('is-open')) closeSheet();
+      openSupport('center');
+      return;
+    }
+    if (key === 'invest-fund') {
+      activeSheet = { key, data: data || {} };
+      openSheetContent({
+        kicker: 'Investment wallet',
+        title: 'Add funds',
+        body: '<div class="funding-loading"><p class="empty">Loading bank transfer details…</p></div>',
+      });
+      loadFundingSession(false);
+      return;
+    }
     const build = templates[key];
     if (!build) return;
     activeSheet = { key, data: data || {} };
     openSheetContent(build(data || {}));
-    if (key === 'support') {
-      startSupportPoll();
-      markSupportRead();
-      pollSupport();
-    }
   }
 
   function refreshSheet() {
     if (!activeSheet) return;
+    if (activeSheet.key === 'invest-fund') {
+      renderFundingSheet();
+      return;
+    }
     const build = templates[activeSheet.key];
     if (build) openSheetContent(build(activeSheet.data));
   }
 
   function openSheetContent(conf) {
     lastFocus = document.activeElement;
+    sheet.classList.toggle('sheet--funding', Boolean(activeSheet && activeSheet.key === 'invest-fund'));
     sheetKicker.textContent = conf.kicker || '';
     sheetTitle.removeAttribute('data-i18n-skip');
     sheetTitle.textContent = conf.title || '';
@@ -863,8 +1173,9 @@
   }
 
   function closeSheet() {
+    stopFundingTimer();
     if (!sheet.classList.contains('is-open')) return;
-    sheet.classList.remove('is-open');
+    sheet.classList.remove('is-open', 'sheet--funding');
     scrim.classList.remove('is-open');
     sheet.setAttribute('aria-hidden', 'true');
     body.classList.remove('sheet-open');
@@ -895,13 +1206,22 @@
     const target = document.getElementById(`screen-${name}`);
     if (!target) return;
 
-    screens.forEach((screen) => screen.classList.toggle('is-active', screen === target));
+    if (supportUi.open) closeSupport({ restoreFocus: false });
+    screens.forEach((screen) => {
+      const active = screen === target;
+      screen.classList.toggle('is-active', active);
+      screen.setAttribute('aria-hidden', String(!active));
+    });
     tabs.forEach((tab) => {
       const on = tab.dataset.screen === name;
       tab.classList.toggle('is-active', on);
       if (on) tab.setAttribute('aria-current', 'page');
       else tab.removeAttribute('aria-current');
     });
+    body.dataset.screen = name;
+    body.classList.toggle('screen-more', name === 'more');
+    const top = document.querySelector('.top');
+    if (top) top.setAttribute('aria-hidden', String(name === 'more'));
 
     closeSheet();
     window.scrollTo(0, 0);
@@ -925,6 +1245,7 @@
   }
 
   function showSuccess(title, text) {
+    sheet.classList.remove('sheet--funding');
     sheetBody.innerHTML = `
       <div class="success">
         <div class="success__ic" aria-hidden="true"><svg class="icon"><use href="#i-check"/></svg></div>
@@ -988,6 +1309,179 @@
       return null;
     }
     return pin;
+  }
+
+  // ------------------------------------------------------ manual funding
+
+  let fundingTimer = 0;
+
+  function stopFundingTimer() {
+    if (fundingTimer) window.clearInterval(fundingTimer);
+    fundingTimer = 0;
+  }
+
+  function fundingRemainingMs() {
+    const session = state.funding.session;
+    if (!session) return 0;
+    const serverNow = Number(state.funding.serverNow || 0);
+    const elapsed = Date.now() - Number(state.funding.loadedAt || Date.now());
+    return Date.parse(session.expiresAt) - (serverNow + elapsed);
+  }
+
+  function fundingCountdownLabel(ms) {
+    const total = Math.max(0, Math.ceil(ms / 1000));
+    const minutes = String(Math.floor(total / 60)).padStart(2, '0');
+    const seconds = String(total % 60).padStart(2, '0');
+    return `${minutes}:${seconds}`;
+  }
+
+  function renderFundingCountdown() {
+    const el = document.getElementById('fundingCountdown');
+    if (!el) return;
+    const ms = fundingRemainingMs();
+    const expired = ms <= 0;
+    el.textContent = expired ? 'Expired' : fundingCountdownLabel(ms);
+    el.classList.toggle('is-expired', expired);
+    const submit = sheetBody.querySelector('form[data-form="invest-fund"] button[type="submit"]');
+    if (submit && expired) submit.disabled = true;
+    if (expired) el.setAttribute('aria-live', 'polite');
+  }
+
+  function startFundingTimer() {
+    stopFundingTimer();
+    fundingTimer = window.setInterval(renderFundingCountdown, 1000);
+  }
+
+  function fundingCopyButton(value, label, text) {
+    if (!value) return '';
+    return `<button class="funding-copy" type="button" data-action="copy-funding" data-value="${esc(value)}" data-label="${esc(label)}" aria-label="Copy ${esc(label)}">${esc(text || 'Copy')}</button>`;
+  }
+
+  function fundingDetailsHtml(details) {
+    const rows = [
+      ['Bank', details.bankName],
+      ['Account holder', details.accountHolder],
+      ['Account number', details.accountNumber],
+      ['Routing number', details.routingNumber],
+    ];
+    if (details.swiftCode) rows.push(['SWIFT / BIC', details.swiftCode]);
+    return `
+      <div class="funding-details">
+        <dl class="funding-facts">
+          ${rows.map(([label, value]) => `
+            <div class="funding-fact">
+              <dt>${esc(label)}</dt>
+              <dd><span data-i18n-skip>${esc(value || '—')}</span>${fundingCopyButton(value, label, 'Copy')}</dd>
+            </div>`).join('')}
+        </dl>
+        ${details.instructions ? `<p class="funding-instructions" data-i18n-skip>${esc(details.instructions)}</p>` : ''}
+      </div>`;
+  }
+
+  function renderFundingSheet() {
+    if (!activeSheet || activeSheet.key !== 'invest-fund') return;
+    const funding = state.funding;
+    if (!funding.details || !funding.session) {
+      sheetBody.innerHTML = '<p class="empty">Could not load bank transfer details. Close this window and try again.</p>';
+      return;
+    }
+    const wallet = state.investments.wallet || {};
+    const session = funding.session;
+    sheet.classList.add('sheet--funding');
+    sheetKicker.textContent = 'Bank transfer';
+    sheetTitle.textContent = 'Add funds';
+    sheetBody.innerHTML = `
+      <div class="funding-sheet">
+        <div class="funding-hero">
+          <span class="funding-details__ic" aria-hidden="true"><svg class="icon"><use href="#i-bank"/></svg></span>
+          <div>
+            <span class="funding-hero__eyebrow">Bank transfer</span>
+            <h3>Send a bank transfer</h3>
+            <p>Use these details for your investment wallet deposit.</p>
+          </div>
+        </div>
+        <div class="funding-ref">
+          <div class="funding-ref__main">
+            <span>Your funding reference</span>
+            <strong data-i18n-skip>${esc(session.reference)}</strong>
+            ${fundingCopyButton(session.reference, 'Your funding reference', 'Copy reference')}
+          </div>
+          <div class="funding-ref__timer">
+            <span>Expires in</span>
+            <strong id="fundingCountdown" class="funding-countdown" aria-live="off">10:00</strong>
+          </div>
+        </div>
+        ${fundingDetailsHtml(funding.details)}
+        <div class="sheet-summary funding-wallet">
+          <div>
+            <span>Wallet balance</span>
+            <strong class="amount">${usd(wallet.balanceCents)}</strong>
+          </div>
+          <div>
+            <span>Available to invest</span>
+            <strong class="amount">${usd(wallet.availableCents)}</strong>
+          </div>
+        </div>
+        <button class="btn btn--ghost btn--wide funding-refresh" type="button" data-action="refresh-funding-session">
+          Refresh reference
+        </button>
+        <p class="funding-explainer">Transfer the amount from your bank, then submit the sender details below. Proceed only if the countdown is still running — an expired reference needs a refresh. Funds appear in your investment wallet once processing is complete.</p>
+        <form class="form" data-form="invest-fund" novalidate>
+          <input type="hidden" name="sessionId" value="${session.id}">
+          <label class="field">
+            <span>Amount sent</span>
+            <div class="money-input">
+              <span aria-hidden="true">$</span>
+              <input name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Amount sent" required>
+            </div>
+          </label>
+          <label class="field">
+            <span>Sender name</span>
+            <input name="senderName" autocomplete="name" placeholder="Name on the sending account" maxlength="80" required>
+          </label>
+          <label class="field">
+            <span>Sender bank</span>
+            <input name="senderBank" autocomplete="off" placeholder="Bank you sent the transfer from" maxlength="80" required>
+          </label>
+          <p class="fine">${i18nText(
+            'investIncludeReference',
+            { reference: `<strong data-i18n-skip>${esc(session.reference)}</strong>` },
+            `Include your reference <strong>${esc(session.reference)}</strong> so your transfer can be matched.`,
+          )}</p>
+          ${pinField()}
+          <p class="form-error" role="alert" hidden></p>
+          <button class="btn btn--primary btn--wide" type="submit">I have made the transfer</button>
+        </form>
+        <button class="btn btn--ghost btn--wide funding-cancel" type="button" data-action="cancel-funding-session">
+          Cancel transaction
+        </button>
+      </div>`;
+    sheetBody.scrollTop = 0;
+    renderFundingCountdown();
+    startFundingTimer();
+  }
+
+  async function loadFundingSession(refresh) {
+    try {
+      const data = await api('/api/customer/investment-wallet/funding-session', {
+        method: 'POST',
+        body: { refresh: Boolean(refresh) },
+      });
+      const serverNow = Date.parse(data.serverNow || '') || Date.now();
+      state.funding = {
+        details: data.details || null,
+        session: data.session || null,
+        serverNow,
+        loadedAt: Date.now(),
+      };
+      renderFundingSheet();
+      if (refresh) toast('New funding reference created.');
+    } catch (err) {
+      stopFundingTimer();
+      if (activeSheet && activeSheet.key === 'invest-fund') {
+        sheetBody.innerHTML = `<p class="empty" data-i18n-skip>${esc(err.message || 'Could not load bank transfer details.')}</p>`;
+      }
+    }
   }
 
   // --------------------------------------------------------------- sheets
@@ -1074,6 +1568,102 @@
       };
     },
 
+    'invest-fund': () => ({
+      kicker: 'Investment wallet',
+      title: 'Add funds',
+      body: '<p class="empty">Open Add funds again to load the current bank transfer details.</p>',
+    }),
+
+    'invest-withdraw': () => {
+      const wallet = state.investments.wallet || {};
+      if (Number(wallet.availableCents || 0) <= 0) {
+        return {
+          kicker: 'Investment wallet',
+          title: 'Withdraw funds',
+          body: `
+            <p class="empty">You do not have available investment wallet funds to withdraw.</p>
+            <p class="fine">Add funds to your investment wallet, or wait for an active plan to mature and clear.</p>
+            <button class="btn btn--primary btn--wide" type="button" data-sheet="invest-fund">Add funds</button>`,
+        };
+      }
+      const cash = activeCash();
+      if (!cash.length) {
+        return { kicker: 'Investment wallet', title: 'Withdraw funds', body: noAccountMessage() };
+      }
+      return {
+        kicker: 'Investment wallet',
+        title: 'Withdraw funds',
+        body: `
+          <div class="sheet-summary">
+            <div>
+              <span>Wallet balance</span>
+              <strong class="amount">${usd(wallet.balanceCents)}</strong>
+            </div>
+            <div>
+              <span>Available to withdraw</span>
+              <strong class="amount">${usd(wallet.availableCents)}</strong>
+            </div>
+          </div>
+          <form class="form" data-form="invest-withdraw" novalidate>
+            <label class="field">
+              <span>To</span>
+              <select name="accountId">${accountOptions(cash, cash[0].id)}</select>
+            </label>
+            <label class="field">
+              <span>Amount</span>
+              <div class="money-input">
+                <span aria-hidden="true">$</span>
+                <input name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Withdrawal amount" required>
+              </div>
+            </label>
+            <p class="fine">Withdrawals are sent to your checking or savings account once processing is complete. Pending requests hold the amount in your wallet until then.</p>
+            ${pinField()}
+            <p class="form-error" role="alert" hidden></p>
+            <button class="btn btn--primary btn--wide" type="submit">Withdraw</button>
+          </form>`,
+      };
+    },
+
+    'invest-plan': (data) => {
+      const wallet = state.investments.wallet || {};
+      const plan = state.investments.plans.find((p) => String(p.id) === String(data.planId));
+      if (!plan) {
+        return { kicker: 'Investments', title: 'Plan unavailable', body: '<p class="empty">This investment plan is no longer available.</p>' };
+      }
+      const shortfall = Math.max(0, Number(plan.investCents || 0) - Number(wallet.availableCents || 0));
+      const shortfallBlock = shortfall > 0
+        ? `<div class="sheet-callout">
+            <strong>${esc(i18nText('investShortfall', { amount: usd(shortfall) }, `Add ${usd(shortfall)} more to your investment wallet`))}</strong>
+            <span>${esc(i18nText('investShortfallNote', { available: usd(wallet.availableCents) }, `Your available balance is ${usd(wallet.availableCents)}. Add funds first to start this plan.`))}</span>
+            <button class="btn btn--primary btn--wide" type="button" data-sheet="invest-fund">Add funds</button>
+          </div>`
+        : '';
+      return {
+        kicker: 'Investment plan',
+        title: plan.name,
+        body: `
+          <div class="plan-detail">
+            <p class="plan-detail__tagline">${esc(plan.tagline || '')}</p>
+            <div class="plan-detail__grid">
+              <div><span>Invest</span><strong class="amount">${usd(plan.investCents)}</strong></div>
+              <div><span>Total payout</span><strong class="amount">${usd(plan.payoutCents)}</strong></div>
+              <div><span>Term</span><strong>${esc(investTerm(plan.termDays))}</strong></div>
+              <div><span>Return</span><strong>${esc(investMultiple(plan))}</strong></div>
+            </div>
+            <p class="fine">Wallet available: <strong class="amount">${usd(wallet.availableCents)}</strong></p>
+          </div>
+          ${shortfallBlock}
+          ${shortfall <= 0 ? `
+            <form class="form" data-form="invest-plan" novalidate>
+              <input type="hidden" name="planId" value="${plan.id}">
+              <p class="fine">Your investment starts once processing is complete and stays active until maturity. The payout is added to your investment wallet at maturity.</p>
+              ${pinField()}
+              <p class="form-error" role="alert" hidden></p>
+              <button class="btn btn--primary btn--wide" type="submit">Confirm investment</button>
+            </form>` : ''}`,
+      };
+    },
+
     accounts: () => ({
       kicker: 'Your money',
       title: 'All accounts',
@@ -1107,19 +1697,23 @@
         kicker: 'Inbox',
         title: 'Alerts',
         body: state.notifications.length ? `
-          ${unread ? '<button class="btn btn--ghost btn--wide" style="margin:0 0 12px" data-action="read-notifications">Mark all read</button>' : ''}
-          <ul class="alerts">
-            ${state.notifications.map((n) => `
-              <li${n.read ? ' style="opacity:.6"' : ''}>
-                <span class="alerts__dot" aria-hidden="true"></span>
-                <span class="alerts__main">
-                  <strong>${esc(i18nTranslate(n.title))}</strong>
-                  <span>${esc(i18nTranslate(n.body))} · ${esc(whenLabel(n.createdAt))}</span>
-                  ${n.read ? '' : `<button class="link" data-action="read-notification" data-id="${n.id}">Mark read</button>`}
-                </span>
-              </li>`).join('')}
-          </ul>
-          <p class="fine" style="margin:14px 0 0">Alerts come from your real account activity on this server.</p>
+          <div class="alerts-sheet">
+            <div class="alerts-sheet__head">
+              <span class="alerts-sheet__count">${state.notifications.length} alert${state.notifications.length === 1 ? '' : 's'}${unread ? ` · ${unread} unread` : ''}</span>
+              ${unread ? '<button class="btn btn--ghost btn--sm" data-action="read-notifications">Mark all read</button>' : ''}
+            </div>
+            <ul class="alerts">
+              ${state.notifications.map((n) => `
+                <li class="alerts__item${n.read ? ' is-read' : ''}">
+                  <span class="alerts__dot" aria-hidden="true"></span>
+                  <span class="alerts__main">
+                    <strong>${esc(i18nTranslate(n.title))}</strong>
+                    <span>${esc(i18nTranslate(n.body))} · ${esc(whenLabel(n.createdAt))}</span>
+                    ${n.read ? '' : `<button class="btn btn--ghost btn--sm alerts__action" data-action="read-notification" data-id="${n.id}">Mark read</button>`}
+                  </span>
+                </li>`).join('')}
+            </ul>
+          </div>
         ` : '<p class="empty">No alerts yet.</p>',
       };
     },
@@ -1518,68 +2112,76 @@
       kicker: 'Personal details',
       title: 'Your profile',
       body: `
-        <div class="avatar-edit">
-          <span class="avatar avatar--lg" id="avatarPreview">${avatarContent(state.user.name)}</span>
-          <div class="avatar-edit__main">
-            <div class="avatar-edit__actions">
-              <button class="btn btn--ghost" type="button" data-action="pick-avatar">Upload photo</button>
-              ${state.user.hasAvatar ? '<button class="link" type="button" data-action="remove-avatar">Remove photo</button>' : ''}
+        <div class="profile-sheet">
+          <section class="profile-section profile-section--photo">
+            <div class="avatar-edit">
+              <span class="avatar avatar--lg" id="avatarPreview">${avatarContent(state.user.name)}</span>
+              <div class="avatar-edit__main">
+                <h3 class="profile-section__title">Profile photo</h3>
+                <div class="avatar-edit__actions">
+                  <button class="btn btn--ghost" type="button" data-action="pick-avatar">Upload photo</button>
+                  ${state.user.hasAvatar ? '<button class="link" type="button" data-action="remove-avatar">Remove photo</button>' : ''}
+                </div>
+                <p class="fine">JPEG, PNG or WebP, up to 2 MB. The photo is resized before it is saved.</p>
+              </div>
+              <input type="file" id="avatarInput" accept="image/jpeg,image/png,image/webp" hidden>
             </div>
-            <p class="fine">JPEG, PNG or WebP, up to 2 MB. The photo is resized before it is saved.</p>
-          </div>
-          <input type="file" id="avatarInput" accept="image/jpeg,image/png,image/webp" hidden>
-        </div>
-        ${state.accounts.length ? `
-          <div class="profile-block">
-            <h3 class="profile-block__title">Account numbers</h3>
-            <ul class="rows">
-              ${state.accounts.map((a) => `
-                <li>
-                  <span class="row row--static">
-                    <span class="row__main">
-                      <span class="row__name" data-i18n-skip>${esc(a.name)}</span>
-                      <span class="row__meta">${esc(accountNumberLabel(a.accountNumber))}</span>
+          </section>
+          ${state.accounts.length ? `
+            <section class="profile-section profile-block">
+              <h3 class="profile-section__title">Account numbers</h3>
+              <ul class="rows profile-rows">
+                ${state.accounts.map((a) => `
+                  <li>
+                    <span class="row row--static">
+                      <span class="row__main">
+                        <span class="row__name" data-i18n-skip>${esc(a.name)}</span>
+                        <span class="row__meta">${esc(accountNumberLabel(a.accountNumber))}</span>
+                      </span>
+                      <button class="pill" type="button" data-action="copy-account" data-number="${esc(a.accountNumber)}">Copy</button>
                     </span>
-                    <button class="pill" type="button" data-action="copy-account" data-number="${esc(a.accountNumber)}">Copy</button>
-                  </span>
-                </li>`).join('')}
-            </ul>
-          </div>` : ''}
-        <form class="form" data-form="profile" novalidate>
-          <label class="field">
-            <span>Name</span>
-            <input name="name" value="${esc(state.user.name)}" required maxlength="80">
-          </label>
-          <label class="field">
-            <span>Email</span>
-            <input value="${esc(state.user.email)}" disabled>
-          </label>
-          <p class="fine">Contact support to change the email on your account.</p>
-          <label class="field">
-            <span>Phone</span>
-            <input name="phone" value="${esc(state.user.phone)}" maxlength="40">
-          </label>
-          <label class="field">
-            <span>Street address</span>
-            <input name="addressLine" value="${esc(state.user.addressLine)}" maxlength="120">
-          </label>
-          <div class="field-row">
-            <label class="field">
-              <span>City</span>
-              <input name="city" value="${esc(state.user.city)}" maxlength="60">
-            </label>
-            <label class="field">
-              <span>State</span>
-              <input name="state" value="${esc(state.user.state)}" maxlength="40">
-            </label>
-          </div>
-          <label class="field">
-            <span>ZIP</span>
-            <input name="zip" value="${esc(state.user.zip)}" inputmode="numeric" maxlength="12">
-          </label>
-          <p class="form-error" role="alert" hidden></p>
-          <button class="btn btn--primary" type="submit">Save details</button>
-        </form>`,
+                  </li>`).join('')}
+              </ul>
+            </section>` : ''}
+          <section class="profile-section">
+            <h3 class="profile-section__title">Contact details</h3>
+            <form class="form profile-form" data-form="profile" novalidate>
+              <label class="field">
+                <span>Name</span>
+                <input name="name" value="${esc(state.user.name)}" required maxlength="80">
+              </label>
+              <label class="field">
+                <span>Email</span>
+                <input value="${esc(state.user.email)}" disabled>
+              </label>
+              <p class="fine">Contact support to change the email on your account.</p>
+              <label class="field">
+                <span>Phone</span>
+                <input name="phone" value="${esc(state.user.phone)}" maxlength="40">
+              </label>
+              <label class="field">
+                <span>Street address</span>
+                <input name="addressLine" value="${esc(state.user.addressLine)}" maxlength="120">
+              </label>
+              <div class="field-row">
+                <label class="field">
+                  <span>City</span>
+                  <input name="city" value="${esc(state.user.city)}" maxlength="60">
+                </label>
+                <label class="field">
+                  <span>State</span>
+                  <input name="state" value="${esc(state.user.state)}" maxlength="40">
+                </label>
+              </div>
+              <label class="field">
+                <span>ZIP</span>
+                <input name="zip" value="${esc(state.user.zip)}" inputmode="numeric" maxlength="12">
+              </label>
+              <p class="form-error" role="alert" hidden></p>
+              <button class="btn btn--primary btn--wide" type="submit">Save details</button>
+            </form>
+          </section>
+        </div>`,
     }),
 
     statements: () => ({
@@ -1684,108 +2286,54 @@
           </ul>` : '<p class="empty">No deposits submitted.</p>'}`,
     }),
 
-    support: () => {
-      const open = state.support.filter((t) => t.status !== 'closed');
-      const past = state.support.filter((t) => t.status === 'closed');
+    'budget-form': (data) => {
+      const info = data || {};
+      const categories = categoriesInUse();
+      const editCategory = String(info.editCategory || '');
+      const selectedCategory = editCategory || (categories[0] || '');
+      const editAmount = String(info.editAmount || '');
       return {
-        kicker: 'Help centre',
-        title: 'Support',
+        kicker: 'Plan',
+        title: editCategory ? 'Edit budget' : 'Monthly budgets',
         body: `
-          <div class="support-hero">
-            <span class="support-hero__ic"><svg class="icon"><use href="#i-chat"/></svg></span>
-            <span class="support-hero__main">
-              <strong>Chat with customer care</strong>
-              <span class="support-hero__status" id="supportStatus">${supportStatusHtml()}</span>
-            </span>
-          </div>
-
-          <div class="faq">
-            <h3 class="faq__title">Common questions</h3>
-            <details class="faq__item">
-              <summary>How do I move money between my accounts?</summary>
-              <p>Open Pay, choose Transfer between accounts, pick the two accounts and the amount. Transfers are pending until they clear.</p>
-            </details>
-            <details class="faq__item">
-              <summary>How long does a mobile deposit take?</summary>
-              <p>A deposit stays pending until it clears. Once cleared, the amount appears in your available balance.</p>
-            </details>
-            <details class="faq__item">
-              <summary>How do I send money to someone?</summary>
-              <p>Send money uses the email address on another Futurebank customer's account. Recent recipients are saved automatically.</p>
-            </details>
-            <details class="faq__item">
-              <summary>Why is an account frozen?</summary>
-              <p>A frozen account cannot move money. Message us below and we will help unfreeze it.</p>
-            </details>
-            <details class="faq__item">
-              <summary>How do I change my password?</summary>
-              <p>Go to Profile &amp; settings, then Change password. Saving a new password signs out your other sessions.</p>
-            </details>
-          </div>
-
-          ${open.length ? `
-            <div class="tickets">
-              <h3 class="faq__title">Your conversation</h3>
-              ${open.map(supportThread).join('')}
-            </div>` : `
-            <div class="chat-start">
-              <h3 class="faq__title">Start a conversation</h3>
-              <p class="chat-start__hint">Tell us what you need. A person from customer care replies right here.</p>
-              <form class="form" data-form="support" novalidate>
-                <label class="field">
-                  <span>Subject</span>
-                  <input name="subject" placeholder="What do you need help with?" required maxlength="100">
-                </label>
-                <label class="field">
-                  <span>Message</span>
-                  <textarea name="body" rows="4" placeholder="Tell us what happened" required maxlength="2000"></textarea>
-                </label>
-                <p class="form-error" role="alert" hidden></p>
-                <button class="btn btn--primary" type="submit">Send message</button>
-              </form>
-            </div>`}
-
-          ${past.length ? `
-            <div class="tickets tickets--past">
-              <h3 class="faq__title">Past conversations</h3>
-              ${past.map(supportThread).join('')}
-            </div>` : ''}`,
+          <form class="form budget-form" data-form="budget" novalidate>
+            <label class="field">
+              <span>Category</span>
+              <select id="budgetCategoryPick" aria-label="Choose a category">
+                <option value="">Choose a category…</option>
+                ${categories.map((c) => `<option value="${esc(c)}"${c === selectedCategory ? ' selected' : ''}>${esc(c)}</option>`).join('')}
+              </select>
+            </label>
+            <label class="field">
+              <span>Or type a category</span>
+              <input name="category" list="budgetCategories" value="${esc(selectedCategory)}" placeholder="Groceries" required maxlength="40" autocomplete="off">
+              <datalist id="budgetCategories">
+                ${categories.map((c) => `<option value="${esc(c)}"></option>`).join('')}
+              </datalist>
+            </label>
+            <label class="field">
+              <span>Monthly limit</span>
+              <div class="money-input">
+                <span aria-hidden="true">$</span>
+                <input name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" value="${esc(editAmount)}" aria-label="Monthly limit" required>
+              </div>
+            </label>
+            <p class="form-error" role="alert" hidden></p>
+            <button class="btn btn--primary btn--wide" type="submit">${editCategory ? 'Update budget' : 'Save budget'}</button>
+          </form>
+          <div class="budget-list" style="margin-top:16px">
+            ${state.budgets.length ? state.budgets.map((b) => `
+              <div class="row row--static budget-row">
+                <span class="row__main">
+                  <span class="row__name" data-i18n-skip>${esc(b.category)}</span>
+                  <span class="row__meta">${usd(b.limitCents)} per month</span>
+                </span>
+                <button class="link" type="button" data-action="edit-budget" data-category="${esc(b.category)}">Edit</button>
+                <button class="link link--danger" type="button" data-action="delete-budget" data-category="${esc(b.category)}">Remove</button>
+              </div>`).join('') : '<p class="empty">No category budgets yet.</p>'}
+          </div>`,
       };
     },
-
-    'budget-form': () => ({
-      kicker: 'Plan',
-      title: 'Monthly budgets',
-      body: `
-        <form class="form" data-form="budget" novalidate>
-          <label class="field">
-            <span>Category</span>
-            <input name="category" list="budgetCategories" placeholder="Groceries" required maxlength="40">
-            <datalist id="budgetCategories">
-              ${categoriesInUse().map((c) => `<option value="${esc(c)}"></option>`).join('')}
-            </datalist>
-          </label>
-          <label class="field">
-            <span>Monthly limit</span>
-            <div class="money-input">
-              <span aria-hidden="true">$</span>
-              <input name="amount" inputmode="decimal" autocomplete="off" placeholder="0.00" aria-label="Monthly limit" required>
-            </div>
-          </label>
-          <p class="form-error" role="alert" hidden></p>
-          <button class="btn btn--primary" type="submit">Save budget</button>
-        </form>
-        <div style="margin-top:16px">
-          ${state.budgets.length ? state.budgets.map((b) => `
-            <div class="row row--static">
-              <span class="row__main">
-                <span class="row__name" data-i18n-skip>${esc(b.category)}</span>
-                <span class="row__meta">${usd(b.limitCents)} per month</span>
-              </span>
-              <button class="link" data-action="delete-budget" data-category="${esc(b.category)}">Remove</button>
-            </div>`).join('') : '<p class="empty">No category budgets yet.</p>'}
-        </div>`,
-    }),
 
     'goal-form': () => ({
       kicker: 'Savings',
@@ -1883,167 +2431,775 @@
 
   // ------------------------------------------------------------ live support
 
-  function supportStatusHtml() {
-    const online = Boolean(state.supportOnline);
-    return `<i aria-hidden="true"${online ? ' class="is-online"' : ''}></i> ${
-      online ? 'Online now' : 'Away · we reply here'
-    }`;
-  }
+  const SUPPORT_CATS = ['transfers', 'cards', 'account', 'bills', 'fraud', 'other'];
+  const SUPPORT_CAT_UI = {
+    transfers: {
+      labelKey: 'supportTopicTransfers', label: 'Transfers',
+      tabKey: 'supportTabTransfers', tab: 'Transfers',
+      icon: 'i-swap', tint: 'tint-blue',
+      introKey: 'supportIntroTransfers',
+      intro: "Hi {name} — you're through to Futurebank Care. I can help with a transfer that's pending, missing or failed. What's happening with your transfer?",
+    },
+    cards: {
+      labelKey: 'supportTopicCards', label: 'Cards & payments',
+      tabKey: 'supportTabCards', tab: 'Cards',
+      icon: 'i-card', tint: 'tint-teal',
+      introKey: 'supportIntroCards',
+      intro: "Hi {name} — you're through to Futurebank Care. I can help with cards, payments, limits or a declined transaction. What's going on?",
+    },
+    account: {
+      labelKey: 'supportTopicAccount', label: 'Account & deposits',
+      tabKey: 'supportTabAccount', tab: 'Account',
+      icon: 'i-wallet', tint: 'tint-indigo',
+      introKey: 'supportIntroAccount',
+      intro: "Hi {name} — you're through to Futurebank Care. I can help with your profile, password or PIN, statements and deposits. What do you need a hand with?",
+    },
+    bills: {
+      labelKey: 'supportTopicBills', label: 'Bills & loans',
+      tabKey: 'supportTabBills', tab: 'Bills',
+      icon: 'i-receipt', tint: 'tint-amber',
+      introKey: 'supportIntroBills',
+      intro: "Hi {name} — you're through to Futurebank Care. I can help with bills, scheduled payments and loan repayments. What would you like to check?",
+    },
+    fraud: {
+      labelKey: 'supportTopicFraud', label: 'Report fraud',
+      tabKey: 'supportTabFraud', tab: 'Fraud',
+      icon: 'i-shield', tint: 'tint-rose',
+      introKey: 'supportIntroFraud',
+      intro: "Hi {name} — you're through to Futurebank Care. If you think money or your card is at risk, freeze your card in Cards → Freeze card straight away. Tell me what you've noticed and I'll help you secure everything.",
+    },
+    other: {
+      labelKey: 'supportTopicOther', label: 'General',
+      tabKey: 'supportTabOther', tab: 'Other',
+      icon: 'i-chat', tint: 'tint-slate',
+      introKey: 'supportIntroOther',
+      intro: "Hi {name} — you're through to Futurebank Care. Tell me what you need a hand with and I'll do my best to help.",
+    },
+  };
 
-  function supportSignature(ticket) {
-    return JSON.stringify([
-      ticket.status,
-      (ticket.messages || []).map((m) => [m.author, m.body, m.createdAt, m.readAt || '']),
-      ticket.typing ? [Boolean(ticket.typing.support), Boolean(ticket.typing.customer)] : null,
-    ]);
-  }
-
-  function threadMessages(ticket) {
-    const messages = ticket.messages || [
-      { author: 'customer', body: ticket.body, createdAt: ticket.createdAt },
-    ];
-    return messages
-      .map((m) => `
-        <li class="thread__msg thread__msg--${m.author === 'support' ? 'support' : 'customer'}">
-          ${m.author === 'support' ? '<span class="thread__avatar" aria-hidden="true"><svg class="icon"><use href="#i-mark"/></svg></span>' : ''}
-          <span class="thread__bubble">
-            <span class="thread__who">${m.author === 'support' ? 'Customer care' : 'You'}</span>
-            <span class="thread__body" data-i18n-skip>${esc(m.body)}</span>
-            <span class="thread__when">${esc(whenLabel(m.createdAt))}${
-              m.author === 'customer'
-                ? ` · <span class="thread__state${m.readAt ? ' is-read' : ''}">${m.readAt ? 'Read' : 'Delivered'}</span>`
-                : ''
-            }</span>
-          </span>
-        </li>`)
-      .join('');
-  }
-
-  function supportThread(ticket) {
-    const signature = supportSignature(ticket);
-    return `
-      <article class="ticket" data-ticket="${ticket.id}" data-signature="${esc(signature)}">
-        <header class="ticket__head">
-          <span class="ticket__subject" data-i18n-skip>${esc(ticket.subject)}</span>
-          <span class="badge" data-badge="${ticket.id}">${esc(ticket.status)}</span>
-        </header>
-        <ol class="thread" data-thread="${ticket.id}">${threadMessages(ticket)}</ol>
-        <p class="thread__typing" data-typing="${ticket.id}" hidden>
-          <span class="thread__dots" aria-hidden="true"><i></i><i></i><i></i></span> Customer care is typing…
-        </p>
-        ${ticket.status !== 'closed' ? `
-          <form class="thread__form" data-form="support-reply" data-ticket-form="${ticket.id}" novalidate>
-            <input type="hidden" name="id" value="${ticket.id}">
-            <input name="body" placeholder="Write a message" maxlength="2000" required aria-label="Write a message">
-            <button class="btn btn--primary thread__send" type="submit" aria-label="Send message">
-              <svg class="icon"><use href="#i-send"/></svg>
-            </button>
-          </form>
-          <p class="form-error" role="alert" hidden></p>` : ''}
-      </article>`;
-  }
+  const supportUi = {
+    open: false,
+    screen: 'center',
+    sheetOpen: false,
+    draftCategory: 'transfers',
+    activeTicketId: null,
+    faqTab: 'popular',
+    faqOpenId: null,
+    pending: null,
+    sending: false,
+    attachment: null,
+    handoffBusy: false,
+    lastFocus: null,
+    recentSig: '',
+    faqSig: '',
+    chatSig: '',
+  };
 
   let supportTimer = 0;
-  let supportBusy = false;
+  let supportPolling = false;
   let supportLastPoll = 0;
-  const typingSentAt = new Map();
+  let supportTypingPingAt = 0;
+  const supportReadInFlight = new Set();
+
+  const currentLang = () => (window.FBi18n && FBi18n.getLanguage ? FBi18n.getLanguage() : 'en');
+
+  function supportCategoryKey(value) {
+    return SUPPORT_CATS.includes(value) ? value : 'other';
+  }
+
+  function supportCatUi(value) {
+    return SUPPORT_CAT_UI[supportCategoryKey(value)];
+  }
+
+  function supportFirstName() {
+    const raw = state.user && state.user.name ? String(state.user.name).trim() : '';
+    return raw ? raw.split(/\s+/)[0] : 'there';
+  }
+
+  function activeSupportTicket() {
+    if (supportUi.activeTicketId == null) return null;
+    return state.support.find((t) => String(t.id) === String(supportUi.activeTicketId)) || null;
+  }
+
+  function supportTabLabel(key) {
+    if (key === 'popular') return i18nText('supportTabPopular', {}, 'Popular');
+    const ui = SUPPORT_CAT_UI[key] || SUPPORT_CAT_UI.other;
+    return i18nText(ui.tabKey, {}, ui.tab);
+  }
+
+  function supportChatTime(iso) {
+    if (!iso) return '';
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return '';
+    const locale = document.documentElement.lang || 'en';
+    return date.toLocaleTimeString(locale === 'en' ? 'en-US' : locale, { hour: 'numeric', minute: '2-digit' });
+  }
+
+  function supportShortWhen(iso) {
+    if (!iso) return '';
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return '';
+    const now = new Date();
+    const locale = document.documentElement.lang || 'en';
+    if (date.toDateString() === now.toDateString()) return supportChatTime(iso);
+    const yesterday = new Date(now);
+    yesterday.setDate(now.getDate() - 1);
+    if (date.toDateString() === yesterday.toDateString()) return i18nText('yesterday', {}, 'Yesterday');
+    return date.toLocaleDateString(locale === 'en' ? 'en-US' : locale, { month: 'short', day: 'numeric' });
+  }
+
+  function faqText(faq) {
+    const lang = currentLang();
+    const translations = (faq && faq.translations) || {};
+    const entry = translations[lang] || translations.en || {};
+    return { q: String(entry.q || ''), a: String(entry.a || '') };
+  }
 
   function renderSupportBadge() {
-    const fab = document.getElementById('chatFab');
-    if (!fab) return;
     const count = Number(state.supportUnread || 0);
-    let badge = fab.querySelector('.chat-fab__badge');
-    fab.classList.toggle('has-unread', count > 0);
-    if (count > 0) {
-      if (!badge) {
-        badge = document.createElement('span');
-        badge.className = 'chat-fab__badge';
-        fab.appendChild(badge);
+    const text = count > 9 ? '9+' : String(count);
+    const fab = document.getElementById('chatFab');
+    if (fab) {
+      fab.classList.toggle('has-unread', count > 0);
+      let badge = fab.querySelector('.chat-fab__badge');
+      if (count > 0) {
+        if (!badge) {
+          badge = document.createElement('span');
+          badge.className = 'chat-fab__badge';
+          fab.appendChild(badge);
+        }
+        badge.textContent = text;
+      } else if (badge) {
+        badge.remove();
       }
-      badge.textContent = count > 9 ? '9+' : String(count);
-    } else if (badge) {
-      badge.remove();
+    }
+    if (supportTileBadgeEl) {
+      supportTileBadgeEl.hidden = count <= 0;
+      supportTileBadgeEl.textContent = count > 0 ? text : '';
     }
   }
 
-  function updateSupportSheet() {
-    if (!activeSheet || activeSheet.key !== 'support') return;
-    const statusEl = document.getElementById('supportStatus');
-    if (statusEl) statusEl.innerHTML = supportStatusHtml();
-    const scroller = sheetBody;
-    const nearBottom = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 140;
-    state.support.forEach((ticket) => {
-      const article = sheetBody.querySelector(`[data-ticket="${ticket.id}"]`);
-      if (!article) return;
-      const signature = supportSignature(ticket);
-      if (article.dataset.signature === signature) return;
-      article.dataset.signature = signature;
-      const list = article.querySelector('[data-thread]');
-      if (list) list.innerHTML = threadMessages(ticket);
-      const badge = article.querySelector('[data-badge]');
-      if (badge) badge.textContent = ticket.status;
-      const typing = article.querySelector('[data-typing]');
-      if (typing) typing.hidden = !(ticket.typing && ticket.typing.support);
-    });
-    if (nearBottom) scroller.scrollTop = scroller.scrollHeight;
+  function renderSupportStatus() {
+    if (!supportOverlay) return;
+    const online = Boolean(state.supportOnline);
+    const name = supportFirstName();
+    supportOverlay.classList.toggle('is-away', !online);
+    if (supportGreetingEl) {
+      supportGreetingEl.textContent = i18nText('supportGreeting', { name }, `Hi ${name}`);
+    }
+    if (supportHeroStatusEl) {
+      supportHeroStatusEl.textContent = online
+        ? i18nText('supportStatusOnline', {}, 'Online · replies in under a minute')
+        : i18nText('supportStatusAway', {}, "Away · we'll reply here");
+    }
+    if (supportPillStatusEl) {
+      supportPillStatusEl.textContent = online
+        ? i18nText('supportPillOnline', {}, 'Online')
+        : i18nText('supportPillAway', {}, 'Away');
+    }
+    if (supportChatStatusEl) {
+      supportChatStatusEl.textContent = online
+        ? i18nText('supportChatOnline', {}, 'Online now')
+        : i18nText('supportChatAway', {}, "Away · we'll reply here");
+    }
+    if (supportSheetStatusEl) {
+      supportSheetStatusEl.textContent = online
+        ? i18nText('supportSheetOnline', {}, 'Futurebank Care is online now — average reply under a minute.')
+        : i18nText('supportSheetAway', {}, "Futurebank Care is away right now — leave a message and we'll reply here.");
+    }
   }
 
-  async function markSupportRead() {
-    const pending = state.support.filter(
-      (ticket) => ticket.status !== 'closed' && Number(ticket.unread || 0) > 0,
-    );
-    if (!pending.length) return;
-    await Promise.all(
-      pending.map((ticket) => {
-        const seen = (ticket.messages || []).filter((m) => m.author === 'support');
-        const through = seen.length ? seen[seen.length - 1].createdAt : '';
-        return api(`/api/customer/support/${ticket.id}/read`, {
-          method: 'POST',
-          body: through ? { through } : {},
-        }).catch(() => null);
-      }),
-    );
-    state.support.forEach((ticket) => {
-      ticket.unread = 0;
-    });
-    state.supportUnread = 0;
+  function supportLastBody(ticket) {
+    const messages = ticket.messages || [];
+    if (messages.length) return messages[messages.length - 1].body || '';
+    return ticket.reply || ticket.body || '';
+  }
+
+  function renderSupportRecent(force = false) {
+    if (!supportRecentListEl) return;
+    const tickets = state.support
+      .slice()
+      .sort((a, b) => (a.status === 'closed' ? 1 : 0) - (b.status === 'closed' ? 1 : 0))
+      .slice(0, 4);
+    const signature = `${currentLang()}|${JSON.stringify(tickets.map((t) => [
+      t.id, t.subject, t.category, t.status, Number(t.unread || 0), supportLastBody(t),
+    ]))}`;
+    if (!force && signature === supportUi.recentSig) return;
+    supportUi.recentSig = signature;
+    if (!tickets.length) {
+      const empty = i18nText('supportNoRecent', {}, "No conversations yet. Start a chat and we'll pick it up here.");
+      supportRecentListEl.innerHTML = `<p class="conv-empty" data-i18n-skip>${esc(empty)}</p>`;
+      return;
+    }
+    supportRecentListEl.innerHTML = tickets.map((ticket) => {
+      const ui = supportCatUi(ticket.category);
+      const unread = Number(ticket.unread || 0);
+      return `
+        <button class="conv-row" type="button" data-support-ticket="${ticket.id}">
+          <span class="conv-ic ${ui.tint}"><svg class="icon"><use href="#${ui.icon}"/></svg></span>
+          <span class="conv-main">
+            <span class="conv-top">
+              <strong data-i18n-skip>${esc(ticket.subject)}</strong>
+              ${unread > 0 ? `<span class="unread">${unread > 9 ? '9+' : unread}</span>` : ''}
+            </span>
+            <span class="conv-sub" data-i18n-skip>${esc(supportLastBody(ticket))}</span>
+          </span>
+          <span class="conv-time" data-i18n-skip>${esc(supportShortWhen(ticket.createdAt))}</span>
+        </button>`;
+    }).join('');
+  }
+
+  function renderSupportFaqs(force = false) {
+    if (!supportFaqTabsEl || !supportFaqListEl) return;
+    const faqs = Array.isArray(state.faqs) ? state.faqs.filter((faq) => faq && faq.enabled !== false) : [];
+    const available = ['popular', ...SUPPORT_CATS].filter((key) => (
+      key === 'popular' ? faqs.some((faq) => faq.popular) : faqs.some((faq) => faq.category === key)
+    ));
+    const tabs = available.length ? available : ['popular'];
+    if (!tabs.includes(supportUi.faqTab)) supportUi.faqTab = tabs[0];
+    const signature = `${currentLang()}|${supportUi.faqTab}|${supportUi.faqOpenId || ''}|${JSON.stringify(faqs)}`;
+    if (!force && signature === supportUi.faqSig) return;
+    supportUi.faqSig = signature;
+
+    supportFaqTabsEl.innerHTML = tabs.map((key) => {
+      const active = key === supportUi.faqTab;
+      return `<button class="help-tab${active ? ' is-active' : ''}" type="button" role="tab" data-support-faq-tab="${key}" aria-selected="${active}" data-i18n-skip>${esc(supportTabLabel(key))}</button>`;
+    }).join('');
+
+    const items = supportUi.faqTab === 'popular'
+      ? faqs.filter((faq) => faq.popular)
+      : faqs.filter((faq) => faq.category === supportUi.faqTab);
+    if (!items.length) {
+      const empty = i18nText('supportNoFaqs', {}, "No answers here yet. Start a live chat and we'll help.");
+      supportFaqListEl.innerHTML = `<li class="faq-empty" data-i18n-skip>${esc(empty)}</li>`;
+      return;
+    }
+    supportFaqListEl.innerHTML = items.map((faq, index) => {
+      const text = faqText(faq);
+      const open = Number(supportUi.faqOpenId) === Number(faq.id);
+      const pop = faq.popular && supportUi.faqTab !== 'popular'
+        ? ` <span class="pop-tag" data-i18n-skip>${esc(i18nText('supportPopularTag', {}, 'Popular'))}</span>`
+        : '';
+      return `
+        <li class="faq-item${open ? ' is-open' : ''}">
+          <button class="faq-q" type="button" data-support-faq="${faq.id}" aria-expanded="${open}">
+            <span class="faq-num">${String(index + 1).padStart(2, '0')}</span>
+            <span class="faq-q-text"><span data-i18n-skip>${esc(text.q)}</span>${pop}</span>
+            <svg class="icon faq-chev" aria-hidden="true"><use href="#i-chevron"/></svg>
+          </button>
+          <div class="faq-a" data-i18n-skip>${esc(text.a)}</div>
+        </li>`;
+    }).join('');
+  }
+
+  function supportAttachmentHtml(attachment) {
+    if (!attachment || !attachment.dataUrl) return '';
+    const url = esc(attachment.dataUrl);
+    const name = esc(attachment.name || 'Attachment');
+    const mime = String(attachment.mime || '');
+    if (mime.indexOf('image/') === 0) {
+      return `
+        <a class="msg-attachment msg-attachment--image" href="${url}" target="_blank" rel="noopener" data-i18n-skip>
+          <img src="${url}" alt="${name}" loading="lazy">
+          <span>${name}</span>
+        </a>`;
+    }
+    return `
+      <a class="msg-attachment msg-attachment--file" href="${url}" download="${name}" target="_blank" rel="noopener" data-i18n-skip>
+        <svg class="icon" aria-hidden="true"><use href="#i-doc"/></svg>
+        <span>${name}</span>
+      </a>`;
+  }
+
+  function supportMessageHtml(message) {
+    const isSupport = message.author === 'support';
+    const isAuto = Boolean(message.auto);
+    const time = supportChatTime(message.createdAt);
+    const attachment = supportAttachmentHtml(message.attachment);
+    const bubble = `<div class="bubble" data-i18n-skip>${message.body ? esc(message.body) : ''}${attachment}</div>`;
+    if (isSupport) {
+      const roleLabel = isAuto
+        ? i18nText('supportAssistant', {}, 'Assistant')
+        : i18nText('supportAgent', {}, 'Futurebank Care agent');
+      const avatar = isAuto
+        ? '<svg viewBox="0 0 120 112"><use href="#mascot"/></svg>'
+        : '<svg class="icon"><use href="#i-user-check"/></svg>';
+      return `
+        <div class="msg msg--agent${isAuto ? ' msg--auto' : ' msg--human'}">
+          <span class="msg-avatar${isAuto ? '' : ' msg-avatar--human'}" aria-hidden="true">${avatar}</span>
+          <div class="msg-col">
+            <span class="msg-role" data-i18n-skip>${esc(roleLabel)}</span>
+            ${bubble}
+            <span class="msg-meta" data-i18n-skip>${esc(time)}</span>
+          </div>
+        </div>`;
+    }
+    const read = Boolean(message.readAt);
+    const stateLabel = read
+      ? i18nText('supportRead', {}, 'Read')
+      : i18nText('supportDelivered', {}, 'Delivered');
+    return `
+      <div class="msg msg--user">
+        <div class="msg-col">
+          ${bubble}
+          <span class="msg-meta" data-i18n-skip>${esc(time)} · ${esc(stateLabel)}${read ? ' <svg class="icon" aria-hidden="true"><use href="#i-check-double"/></svg>' : ''}</span>
+        </div>
+      </div>`;
+  }
+
+  function renderSupportChat(force = false, forceBottom = false) {
+    if (!supportChatMessagesEl) return;
+    let ticket = activeSupportTicket();
+    if (!ticket && supportUi.activeTicketId != null) supportUi.activeTicketId = null;
+    ticket = activeSupportTicket();
+    const categoryKey = ticket ? supportCategoryKey(ticket.category) : supportCategoryKey(supportUi.draftCategory);
+    const ui = SUPPORT_CAT_UI[categoryKey];
+    const name = supportFirstName();
+    if (supportIntroTextEl) {
+      supportIntroTextEl.textContent = i18nText(ui.introKey, { name }, ui.intro.replace('{name}', name));
+    }
+    if (supportChatCategoryEl) {
+      supportChatCategoryEl.textContent = i18nText(ui.labelKey, {}, ui.label);
+    }
+    const messages = ticket && Array.isArray(ticket.messages) ? ticket.messages : [];
+    const typing = Boolean(ticket && ticket.typing && ticket.typing.support && !supportUi.pending);
+    const pending = supportUi.pending;
+    const humanRequested = Boolean(ticket && ticket.humanRequested);
+    const signature = JSON.stringify([
+      currentLang(),
+      ticket ? ticket.id : 'draft',
+      categoryKey,
+      messages.map((m) => [
+        m.author, m.body, m.createdAt, m.readAt || '', Boolean(m.auto),
+        m.attachment ? [m.attachment.name, m.attachment.mime, (m.attachment.dataUrl || '').length] : null,
+      ]),
+      typing,
+      humanRequested,
+      pending ? [
+        pending.body, pending.createdAt,
+        pending.attachment ? [pending.attachment.name, pending.attachment.mime, (pending.attachment.dataUrl || '').length] : null,
+      ] : null,
+    ]);
+    if (!force && signature === supportUi.chatSig) return;
+    supportUi.chatSig = signature;
+
+    const nearBottom = supportChatBodyEl
+      ? supportChatBodyEl.scrollHeight - supportChatBodyEl.scrollTop - supportChatBodyEl.clientHeight < 140
+      : false;
+    const parts = messages.map(supportMessageHtml);
+    if (pending) {
+      parts.push(`
+        <div class="msg msg--user msg--pending">
+          <div class="msg-col">
+            <div class="bubble" data-i18n-skip>${pending.body ? esc(pending.body) : ''}${supportAttachmentHtml(pending.attachment)}</div>
+            <span class="msg-meta" data-i18n-skip>${esc(supportChatTime(pending.createdAt))} · ${esc(i18nText('supportSending', {}, 'Sending…'))}</span>
+          </div>
+        </div>`);
+    }
+    supportChatMessagesEl.innerHTML = parts.join('');
+    if (supportTypingEl) supportTypingEl.hidden = !typing;
+    if (supportSuggestEl) supportSuggestEl.hidden = Boolean(ticket) || Boolean(pending);
+    if (supportHandoffBtnEl) {
+      supportHandoffBtnEl.hidden = humanRequested;
+      supportHandoffBtnEl.disabled = Boolean(supportUi.handoffBusy);
+      supportHandoffBtnEl.textContent = supportUi.handoffBusy
+        ? i18nText('supportConnecting', {}, 'Connecting…')
+        : i18nText('supportHandoff', {}, 'Talk to a person');
+    }
+    if ((forceBottom || nearBottom) && supportChatBodyEl) {
+      window.requestAnimationFrame(() => {
+        supportChatBodyEl.scrollTop = supportChatBodyEl.scrollHeight;
+      });
+    }
+  }
+
+  function showSupportError(message) {
+    if (!supportChatErrorEl) return;
+    supportChatErrorEl.textContent = message || '';
+    supportChatErrorEl.hidden = !message;
+  }
+
+  function hideSupportError() {
+    if (!supportChatErrorEl) return;
+    supportChatErrorEl.hidden = true;
+    supportChatErrorEl.textContent = '';
+  }
+
+  function upsertSupportTicket(ticket) {
+    if (!ticket) return;
+    const copy = { ...ticket, unread: Number(ticket.unread || 0) };
+    const index = state.support.findIndex((item) => String(item.id) === String(copy.id));
+    if (index >= 0) state.support.splice(index, 1, copy);
+    else state.support.unshift(copy);
+    state.supportUnread = state.support.reduce((total, item) => total + Number(item.unread || 0), 0);
     renderSupportBadge();
   }
 
-  async function pollSupport() {
-    if (supportBusy) return;
-    const open = Boolean(activeSheet && activeSheet.key === 'support');
-    if (!open) {
-      if (activeSheet) return;
-      if (Date.now() - supportLastPoll < 10000) return;
+  function supportSubject(body) {
+    const clean = String(body || '').replace(/\s+/g, ' ').trim();
+    if (!clean) return 'Support request';
+    if (clean.length <= 80) return clean;
+    return `${clean.slice(0, 79).trimEnd()}…`;
+  }
+
+  async function markTicketRead(ticket) {
+    if (!ticket || !Number(ticket.unread || 0)) return;
+    if (supportReadInFlight.has(ticket.id)) return;
+    supportReadInFlight.add(ticket.id);
+    const seen = (ticket.messages || []).filter((m) => m.author === 'support');
+    const through = seen.length ? seen[seen.length - 1].createdAt : (ticket.repliedAt || '');
+    try {
+      await api(`/api/customer/support/${ticket.id}/read`, {
+        method: 'POST',
+        body: through ? { through } : {},
+      });
+      const current = state.support.find((item) => String(item.id) === String(ticket.id));
+      if (current) current.unread = 0;
+      state.supportUnread = state.support.reduce((total, item) => total + Number(item.unread || 0), 0);
+      renderSupportBadge();
+      renderSupportRecent(true);
+    } catch (err) {
+      // The next poll or open retries.
+    } finally {
+      supportReadInFlight.delete(ticket.id);
     }
-    supportBusy = true;
+  }
+
+  function maybeMarkActiveSupportRead() {
+    if (!supportUi.open || supportUi.screen !== 'chat') return;
+    const ticket = activeSupportTicket();
+    if (ticket && Number(ticket.unread || 0) > 0) markTicketRead(ticket);
+  }
+
+  function renderSupportAttachmentPreview() {
+    if (!supportAttachPreviewEl) return;
+    const att = supportUi.attachment;
+    if (!att) {
+      supportAttachPreviewEl.hidden = true;
+      supportAttachPreviewEl.innerHTML = '';
+      return;
+    }
+    supportAttachPreviewEl.hidden = false;
+    supportAttachPreviewEl.innerHTML = `
+      <span class="composer-attachment__name" data-i18n-skip>
+        <svg class="icon" aria-hidden="true"><use href="#${String(att.mime || '').indexOf('image/') === 0 ? 'i-camera' : 'i-doc'}"/></svg>
+        ${esc(att.name)}
+      </span>
+      <button type="button" class="composer-attachment__remove" data-support-clear-attachment aria-label="Remove attachment">
+        <svg class="icon" aria-hidden="true"><use href="#i-x"/></svg>
+      </button>`;
+  }
+
+  function setSupportAttachment(file) {
+    if (!file) return;
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+    if (!allowed.includes(file.type)) {
+      showSupportError(i18nText('supportAttachmentType', {}, 'Attach a JPEG, PNG, WebP image or PDF file.'));
+      return;
+    }
+    if (file.size > 1500000) {
+      showSupportError(i18nText('supportAttachmentSize', {}, 'Attachments must be smaller than 1.5 MB.'));
+      return;
+    }
+    hideSupportError();
+    const reader = new FileReader();
+    reader.onload = () => {
+      supportUi.attachment = {
+        name: file.name,
+        mime: file.type,
+        dataUrl: String(reader.result || ''),
+      };
+      renderSupportAttachmentPreview();
+    };
+    reader.onerror = () => showSupportError(i18nText('supportAttachmentRead', {}, 'The attachment could not be read.'));
+    reader.readAsDataURL(file);
+  }
+
+  function clearSupportAttachment() {
+    supportUi.attachment = null;
+    if (supportChatFileEl) supportChatFileEl.value = '';
+    renderSupportAttachmentPreview();
+  }
+
+  async function sendSupportMessage(raw, options = {}) {
+    const body = String(raw || '').trim();
+    const attachment = supportUi.attachment;
+    const human = options.human === true;
+    if ((!body && !attachment) || supportUi.sending) return;
+    const input = supportChatInputEl;
+    hideSupportError();
+    supportUi.sending = true;
+    if (supportSendBtnEl) supportSendBtnEl.disabled = true;
+    supportUi.pending = { body, createdAt: new Date().toISOString(), attachment: attachment || null };
+    renderSupportChat(true, true);
+    try {
+      let ticket = null;
+      const attachmentPayload = attachment
+        ? { name: attachment.name, mime: attachment.mime, data: attachment.dataUrl }
+        : undefined;
+      if (supportUi.activeTicketId != null) {
+        const existing = activeSupportTicket();
+        if (!existing) throw new Error(i18nText('supportTicketGone', {}, 'That conversation is no longer available. Start a new chat.'));
+        const seen = (existing.messages || []).filter((m) => m.author === 'support');
+        const through = seen.length ? seen[seen.length - 1].createdAt : (existing.repliedAt || '');
+        const payload = { body, ...(through ? { through } : {}) };
+        if (attachmentPayload) payload.attachment = attachmentPayload;
+        if (human) payload.human = true;
+        const result = await api(`/api/customer/support/${existing.id}/messages`, {
+          method: 'POST',
+          body: payload,
+        });
+        ticket = result.ticket;
+      } else {
+        const subject = supportSubject(body || (attachment ? attachment.name : ''));
+        const payload = {
+          subject,
+          body,
+          category: supportCategoryKey(supportUi.draftCategory),
+        };
+        if (attachmentPayload) payload.attachment = attachmentPayload;
+        if (human) payload.human = true;
+        const result = await api('/api/customer/support', { method: 'POST', body: payload });
+        ticket = result.ticket;
+        if (ticket) supportUi.activeTicketId = ticket.id;
+      }
+      supportUi.pending = null;
+      supportUi.sending = false;
+      if (ticket) upsertSupportTicket({ ...ticket, unread: 0 });
+      if (input) input.value = '';
+      clearSupportAttachment();
+      renderSupportChat(true, true);
+      renderSupportRecent(true);
+      renderSupportBadge();
+      if (input) input.focus({ preventScroll: true });
+    } catch (err) {
+      supportUi.pending = null;
+      supportUi.sending = false;
+      if (input && !input.value.trim()) input.value = body;
+      showSupportError(err && err.message ? err.message : i18nText('supportSendFailed', {}, 'Message could not be sent. Try again.'));
+      renderSupportChat(true, true);
+      if (input) input.focus({ preventScroll: true });
+    } finally {
+      if (supportSendBtnEl) supportSendBtnEl.disabled = false;
+    }
+  }
+
+  async function requestSupportHuman() {
+    if (supportUi.handoffBusy || supportUi.sending) return;
+    const ticket = activeSupportTicket();
+    if (ticket && ticket.humanRequested) return;
+    if (!ticket) {
+      const draftText = supportChatInputEl ? supportChatInputEl.value.trim() : '';
+      await sendSupportMessage(draftText || i18nText('supportHandoffMessage', {}, "I'd like to speak with a person, please."), { human: true });
+      return;
+    }
+    hideSupportError();
+    supportUi.handoffBusy = true;
+    renderSupportChat(true, true);
+    try {
+      const result = await api(`/api/customer/support/${ticket.id}/handoff`, { method: 'POST', body: {} });
+      if (result && result.ticket) upsertSupportTicket({ ...result.ticket, unread: 0 });
+      renderSupportChat(true, true);
+      renderSupportRecent(true);
+    } catch (err) {
+      showSupportError(err && err.message ? err.message : i18nText('supportHandoffFailed', {}, 'Could not connect you to a specialist. Try again.'));
+    } finally {
+      supportUi.handoffBusy = false;
+      renderSupportChat(true, true);
+    }
+  }
+
+  function closeSupportCategorySheet() {
+    if (!supportUi.sheetOpen && !supportCatSheetEl?.classList.contains('is-open')) return;
+    supportUi.sheetOpen = false;
+    if (supportCatSheetEl) {
+      supportCatSheetEl.classList.remove('is-open');
+      supportCatSheetEl.setAttribute('aria-hidden', 'true');
+    }
+    if (supportCatScrimEl) supportCatScrimEl.classList.remove('is-open');
+  }
+
+  function openSupportCategorySheet() {
+    if (!supportUi.open) return;
+    supportUi.sheetOpen = true;
+    if (supportCatSheetEl) {
+      supportCatSheetEl.classList.add('is-open');
+      supportCatSheetEl.setAttribute('aria-hidden', 'false');
+    }
+    if (supportCatScrimEl) supportCatScrimEl.classList.add('is-open');
+    if (supportCatCloseEl) supportCatCloseEl.focus({ preventScroll: true });
+  }
+
+  function scrollSupportToFaq() {
+    const card = document.getElementById('supportHelpCard');
+    if (!card || !supportScrollEl) return;
+    const top = card.getBoundingClientRect().top - supportScrollEl.getBoundingClientRect().top
+      + supportScrollEl.scrollTop - 10;
+    supportScrollEl.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+  }
+
+  function showSupportScreen(name, options = {}) {
+    const next = name === 'chat' ? 'chat' : 'center';
+    supportUi.screen = next;
+    if (supportCenterScreen) {
+      const active = next === 'center';
+      supportCenterScreen.classList.toggle('is-active', active);
+      supportCenterScreen.setAttribute('aria-hidden', String(!active));
+    }
+    if (supportChatScreen) {
+      const active = next === 'chat';
+      supportChatScreen.classList.toggle('is-active', active);
+      supportChatScreen.setAttribute('aria-hidden', String(!active));
+    }
+    closeSupportCategorySheet();
+    if (next === 'center') {
+      if (supportScrollEl) supportScrollEl.scrollTop = 0;
+      if (options.focus !== false && supportCenterScreen) {
+        const btn = supportCenterScreen.querySelector('[data-support-close]');
+        if (btn) btn.focus({ preventScroll: true });
+      }
+    } else {
+      renderSupportChat(true, true);
+      if (options.focus !== false && supportChatInputEl) {
+        supportChatInputEl.focus({ preventScroll: true });
+      }
+      maybeMarkActiveSupportRead();
+    }
+  }
+
+  function startNewSupportConversation(category) {
+    supportUi.draftCategory = supportCategoryKey(category);
+    supportUi.activeTicketId = null;
+    supportUi.pending = null;
+    supportUi.chatSig = '';
+    hideSupportError();
+    if (supportChatInputEl) supportChatInputEl.value = '';
+    closeSupportCategorySheet();
+    showSupportScreen('chat');
+    renderSupportChat(true, true);
+  }
+
+  function openSupportTicket(id) {
+    const ticket = state.support.find((item) => String(item.id) === String(id));
+    if (!ticket) return;
+    supportUi.activeTicketId = ticket.id;
+    supportUi.draftCategory = supportCategoryKey(ticket.category);
+    supportUi.pending = null;
+    supportUi.chatSig = '';
+    hideSupportError();
+    closeSupportCategorySheet();
+    showSupportScreen('chat');
+    renderSupportChat(true, true);
+    maybeMarkActiveSupportRead();
+  }
+
+  function openSupport(view = 'center') {
+    if (!supportOverlay) return;
+    if (!supportUi.open) {
+      supportUi.lastFocus = document.activeElement;
+      supportUi.open = true;
+      supportOverlay.hidden = false;
+      body.classList.add('support-open');
+    }
+    renderSupportStatus();
+    renderSupportRecent(true);
+    renderSupportFaqs(true);
+    if (view === 'live' || view === 'chat') {
+      let ticket = activeSupportTicket();
+      if (ticket && ticket.status === 'closed') {
+        supportUi.activeTicketId = null;
+        supportUi.pending = null;
+        ticket = null;
+      }
+      if (!ticket && supportUi.activeTicketId == null) {
+        const latest = state.support
+          .slice()
+          .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')))
+          .find((item) => item.status !== 'closed');
+        if (latest) {
+          supportUi.activeTicketId = latest.id;
+          supportUi.draftCategory = supportCategoryKey(latest.category);
+        }
+      }
+      renderSupportChat(true, true);
+      showSupportScreen('chat');
+    } else if (view === 'faqs') {
+      showSupportScreen('center');
+      window.requestAnimationFrame(() => window.requestAnimationFrame(scrollSupportToFaq));
+    } else if (view === 'contact') {
+      showSupportScreen('center');
+      window.requestAnimationFrame(() => openSupportCategorySheet());
+    } else {
+      showSupportScreen('center');
+    }
+    pollSupport(true);
+  }
+
+  function closeSupport(options = {}) {
+    if (!supportUi.open) return;
+    closeSupportCategorySheet();
+    supportUi.open = false;
+    if (supportOverlay) supportOverlay.hidden = true;
+    body.classList.remove('support-open');
+    const focusTarget = supportUi.lastFocus;
+    supportUi.lastFocus = null;
+    if (options.restoreFocus !== false && focusTarget && typeof focusTarget.focus === 'function') {
+      focusTarget.focus({ preventScroll: true });
+    }
+  }
+
+  async function pollSupport(force = false) {
+    if (supportPolling) return;
+    const open = supportUi.open;
+    if (!force) {
+      const interval = open ? 3000 : 10000;
+      if (Date.now() - supportLastPoll < interval) return;
+    }
+    supportPolling = true;
     supportLastPoll = Date.now();
     try {
       const data = await api('/api/customer/support');
       state.support = data.tickets || [];
       state.supportOnline = Boolean(data.online);
       state.supportUnread = Number(data.unread || 0);
-      if (open) {
-        updateSupportSheet();
-        if (state.supportUnread > 0) markSupportRead();
-      }
+      if (Array.isArray(data.faqs)) state.faqs = data.faqs;
       renderSupportBadge();
+      if (supportUi.open) {
+        renderSupportStatus();
+        renderSupportRecent(false);
+        renderSupportFaqs(false);
+        renderSupportChat(false, false);
+        maybeMarkActiveSupportRead();
+      }
     } catch (err) {
       // Keep the last good conversation; the next poll retries.
     } finally {
-      supportBusy = false;
+      supportPolling = false;
     }
   }
 
   function startSupportPoll() {
     if (supportTimer) return;
-    supportTimer = window.setInterval(pollSupport, 3000);
+    supportTimer = window.setInterval(() => pollSupport(false), 3000);
   }
 
   function stopSupportPoll() {
     if (supportTimer) window.clearInterval(supportTimer);
     supportTimer = 0;
+  }
+
+  function renderSupportLanguage() {
+    renderSupportStatus();
+    renderSupportBadge();
+    if (!supportUi.open) {
+      supportUi.recentSig = '';
+      supportUi.faqSig = '';
+      supportUi.chatSig = '';
+      return;
+    }
+    renderSupportRecent(true);
+    renderSupportFaqs(true);
+    renderSupportChat(true, false);
   }
 
   // --------------------------------------------------------------- details
@@ -2082,6 +3238,144 @@
   async function refresh() {
     await loadOverview();
     renderAll();
+  }
+
+  async function submitInvestFund(form) {
+    clearFormError(form);
+    const data = Object.fromEntries(new FormData(form).entries());
+    const amount = dollarsToCents(data.amount);
+    if (amount == null || amount < 1000) {
+      setFormError(form, 'Enter an amount of at least $10.00.');
+      return;
+    }
+    const senderName = String(data.senderName || '').trim();
+    if (!senderName) {
+      setFormError(form, 'Enter the name on the sending account.');
+      return;
+    }
+    const senderBank = String(data.senderBank || '').trim();
+    if (!senderBank) {
+      setFormError(form, 'Enter the bank you sent the transfer from.');
+      return;
+    }
+    const session = state.funding.session;
+    if (!session) {
+      setFormError(form, 'Refresh Add funds to get a new funding reference.');
+      return;
+    }
+    if (fundingRemainingMs() <= 0 || session.status !== 'active') {
+      renderFundingCountdown();
+      setFormError(form, 'This funding reference has expired. Refresh to get a new one.');
+      return;
+    }
+    const pin = requirePin(form, data);
+    if (!pin) return;
+    const button = form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    try {
+      await api('/api/customer/investment-wallet/fund', {
+        method: 'POST',
+        body: {
+          sessionId: session.id,
+          amountCents: amount,
+          senderName,
+          senderBank,
+          pin,
+        },
+      });
+      stopFundingTimer();
+      await refresh();
+      showSuccess(
+        'Add funds pending',
+        i18nText(
+          'investFundPendingManual',
+          { amount: usd(amount), bank: esc(senderBank) },
+          `Your bank transfer of ${usd(amount)} from ${esc(senderBank)} is pending. It will be added to your investment wallet once processing is complete.`,
+        ),
+      );
+    } catch (err) {
+      setFormError(form, err.message || 'Could not add funds. Try again.');
+      if (button) button.disabled = false;
+    }
+  }
+
+  async function submitInvestWithdraw(form) {
+    clearFormError(form);
+    const data = Object.fromEntries(new FormData(form).entries());
+    const wallet = state.investments.wallet || {};
+    const amount = dollarsToCents(data.amount);
+    if (!amount || amount <= 0) {
+      setFormError(form, 'Enter an amount greater than zero.');
+      return;
+    }
+    if (amount > Number(wallet.availableCents || 0)) {
+      setFormError(form, 'That is more than your available investment wallet balance.');
+      return;
+    }
+    const account = accountById(data.accountId);
+    if (!account) {
+      setFormError(form, 'Choose the account to withdraw to.');
+      return;
+    }
+    const pin = requirePin(form, data);
+    if (!pin) return;
+    const button = form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    try {
+      await api('/api/customer/investment-wallet/withdraw', {
+        method: 'POST',
+        body: { accountId: account.id, amountCents: amount, pin },
+      });
+      await refresh();
+      showSuccess(
+        'Withdrawal pending',
+        i18nText(
+          'investWithdrawPending',
+          { amount: usd(amount), account: esc(account.name) },
+          `Your withdrawal of ${usd(amount)} to ${esc(account.name)} is pending. It will be added once processing is complete.`,
+        ),
+      );
+    } catch (err) {
+      setFormError(form, err.message || 'Could not withdraw funds. Try again.');
+      if (button) button.disabled = false;
+    }
+  }
+
+  async function submitInvestPlan(form) {
+    clearFormError(form);
+    const data = Object.fromEntries(new FormData(form).entries());
+    const plan = state.investments.plans.find((p) => String(p.id) === String(data.planId));
+    if (!plan) {
+      setFormError(form, 'This investment plan is no longer available.');
+      return;
+    }
+    const wallet = state.investments.wallet || {};
+    if (Number(wallet.availableCents || 0) < Number(plan.investCents || 0)) {
+      setFormError(form, 'Add funds to your investment wallet before starting this plan.');
+      return;
+    }
+    const pin = requirePin(form, data);
+    if (!pin) return;
+    const button = form.querySelector('button[type="submit"]');
+    if (button) button.disabled = true;
+    try {
+      await api('/api/customer/investments', {
+        method: 'POST',
+        body: { planId: plan.id, pin },
+      });
+      await refresh();
+      showSuccess(
+        'Investment pending',
+        i18nText(
+          'investSubmitted',
+          { plan: esc(plan.name), amount: usd(plan.investCents) },
+          `Your ${esc(plan.name)} investment of ${usd(plan.investCents)} is pending. It will start once processing is complete.`,
+        ),
+      );
+    } catch (err) {
+      setFormError(form, err.message || 'Could not start the investment. Try again.');
+      if (button) button.disabled = false;
+    }
   }
 
   async function submitWire(form) {
@@ -2601,60 +3895,6 @@
     }
   }
 
-  async function submitSupport(form) {
-    clearFormError(form);
-    const data = Object.fromEntries(new FormData(form).entries());
-    if (!String(data.subject || '').trim() || !String(data.body || '').trim()) {
-      setFormError(form, 'Add a subject and a message.');
-      return;
-    }
-    const button = form.querySelector('[type="submit"]');
-    button.disabled = true;
-    try {
-      await api('/api/customer/support', {
-        method: 'POST',
-        body: { subject: data.subject, body: data.body },
-      });
-      await refresh();
-      refreshSheet();
-      toast('Support request sent.');
-    } catch (err) {
-      setFormError(form, err.message || 'The request could not be sent.');
-      button.disabled = false;
-    }
-  }
-
-  async function submitSupportReply(form) {
-    clearFormError(form);
-    const data = Object.fromEntries(new FormData(form).entries());
-    const body = String(data.body || '').trim();
-    if (!body) {
-      setFormError(form, 'Write a message before sending.');
-      return;
-    }
-    const button = form.querySelector('[type="submit"]');
-    button.disabled = true;
-    try {
-      const ticket = state.support.find((item) => String(item.id) === String(data.id));
-      const seen = ((ticket && ticket.messages) || []).filter((m) => m.author === 'support');
-      const through = seen.length ? seen[seen.length - 1].createdAt : '';
-      await api(`/api/customer/support/${data.id}/messages`, {
-        method: 'POST',
-        body: through ? { body, through } : { body },
-      });
-      await refresh();
-      updateSupportSheet();
-      form.reset();
-      button.disabled = false;
-      const input = form.querySelector('input[name="body"]');
-      if (input) input.focus();
-      toast('Message sent.');
-    } catch (err) {
-      setFormError(form, err.message || 'The message could not be sent.');
-      button.disabled = false;
-    }
-  }
-
   async function submitExternal(form) {
     clearFormError(form);
     const data = Object.fromEntries(new FormData(form).entries());
@@ -2863,6 +4103,50 @@
     }
   }
 
+  async function copyFundingValue(value, label) {
+    const text = String(value || '').trim();
+    if (!text) return;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const box = document.createElement('textarea');
+        box.value = text;
+        box.setAttribute('readonly', '');
+        box.style.position = 'fixed';
+        box.style.opacity = '0';
+        document.body.appendChild(box);
+        box.select();
+        document.execCommand('copy');
+        document.body.removeChild(box);
+      }
+      const localizedLabel = i18nTranslate(label);
+      toast(i18nText('fundingCopied', { label: localizedLabel }, `${label} copied.`));
+    } catch (err) {
+      toast(`${label}: ${text}`);
+    }
+  }
+
+  function jumpHomeSection(button) {
+    const key = button.dataset.homeJump;
+    document.querySelectorAll('[data-home-jump]').forEach((btn) => {
+      const on = btn === button;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-pressed', String(on));
+    });
+    const targetId = { spending: 'spendingPanel', accounts: 'accountsPanel', invest: 'investTeaser' }[key];
+    const target = targetId ? document.getElementById(targetId) : null;
+    if (!target) return;
+    const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (typeof target.scrollIntoView === 'function') {
+      target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'center' });
+    }
+    target.classList.remove('is-highlighted');
+    void target.offsetWidth;
+    target.classList.add('is-highlighted');
+    window.setTimeout(() => target.classList.remove('is-highlighted'), 1800);
+  }
+
   async function signOut() {
     const button = document.getElementById('signOutBtn');
     if (button) button.disabled = true;
@@ -2887,6 +4171,42 @@
 
   async function runAction(action) {
     const kind = action.dataset.action;
+    if (kind === 'refresh-funding-session') {
+      const btn = action;
+      btn.disabled = true;
+      btn.textContent = 'Refreshing…';
+      await loadFundingSession(true);
+      return;
+    }
+    if (kind === 'copy-funding') {
+      await copyFundingValue(action.dataset.value, action.dataset.label || 'Details');
+      return;
+    }
+    if (kind === 'cancel-funding-session') {
+      if (action.disabled) return;
+      action.disabled = true;
+      const session = state.funding.session;
+      try {
+        await api('/api/customer/investment-wallet/funding-session/cancel', {
+          method: 'POST',
+          body: session && session.id ? { sessionId: session.id } : {},
+        });
+        stopFundingTimer();
+        if (state.funding.session) state.funding.session = { ...state.funding.session, status: 'expired' };
+        closeSheet();
+        toast('Transaction cancelled.');
+      } catch (err) {
+        action.disabled = false;
+        toast(err.message || 'Could not cancel the transaction.');
+      }
+      return;
+    }
+    if (kind === 'edit-budget') {
+      const category = action.dataset.category || '';
+      const budget = state.budgets.find((b) => b.category === category);
+      openSheet('budget-form', { editCategory: category, editAmount: budget ? centsToInput(budget.limitCents) : '' });
+      return;
+    }
     if (kind === 'pick-avatar') {
       const input = document.getElementById('avatarInput');
       if (input) input.click();
@@ -2991,6 +4311,28 @@
       }
       return;
     }
+    if (kind === 'cancel-invest-transfer') {
+      try {
+        await api(`/api/customer/investment-wallet/transfers/${action.dataset.id}/cancel`, { method: 'POST' });
+        await refresh();
+        refreshSheet();
+        toast('Wallet request cancelled.');
+      } catch (err) {
+        toast(err.message || 'Could not cancel the wallet request.');
+      }
+      return;
+    }
+    if (kind === 'cancel-investment') {
+      try {
+        await api(`/api/customer/investments/${action.dataset.id}/cancel`, { method: 'POST' });
+        await refresh();
+        refreshSheet();
+        toast('Investment request cancelled.');
+      } catch (err) {
+        toast(err.message || 'Could not cancel the investment request.');
+      }
+      return;
+    }
     if (kind === 'cancel-wire') {
       try {
         await api(`/api/customer/wires/${action.dataset.id}/cancel`, { method: 'POST' });
@@ -3037,9 +4379,93 @@
 
   document.addEventListener('click', (event) => {
     const nav = event.target.closest('[data-screen]');
-    if (nav) {
+    if (nav && nav !== body) {
       event.preventDefault();
       showScreen(nav.dataset.screen);
+      return;
+    }
+
+    const jump = event.target.closest('[data-home-jump]');
+    if (jump) {
+      jumpHomeSection(jump);
+      return;
+    }
+
+    const supportOpen = event.target.closest('[data-support-open]');
+    if (supportOpen) {
+      event.preventDefault();
+      openSupport(supportOpen.dataset.supportOpen || 'center');
+      return;
+    }
+
+    if (event.target.closest('[data-support-close]')) {
+      closeSupport();
+      return;
+    }
+
+    const supportScreenBtn = event.target.closest('[data-support-screen-btn]');
+    if (supportScreenBtn) {
+      const view = supportScreenBtn.dataset.supportScreenBtn;
+      if (view === 'more') {
+        closeSupport({ restoreFocus: false });
+        showScreen('more');
+      } else {
+        showSupportScreen(view);
+      }
+      return;
+    }
+
+    const supportTicketBtn = event.target.closest('[data-support-ticket]');
+    if (supportTicketBtn) {
+      openSupportTicket(supportTicketBtn.dataset.supportTicket);
+      return;
+    }
+
+    const supportCategoryBtn = event.target.closest('[data-support-category]');
+    if (supportCategoryBtn) {
+      startNewSupportConversation(supportCategoryBtn.dataset.supportCategory);
+      return;
+    }
+
+    if (event.target.closest('[data-support-open-sheet]')) {
+      openSupportCategorySheet();
+      return;
+    }
+
+    const supportFaqTab = event.target.closest('[data-support-faq-tab]');
+    if (supportFaqTab) {
+      supportUi.faqTab = supportFaqTab.dataset.supportFaqTab || 'popular';
+      supportUi.faqOpenId = null;
+      renderSupportFaqs(true);
+      return;
+    }
+
+    const supportFaq = event.target.closest('[data-support-faq]');
+    if (supportFaq) {
+      const id = Number(supportFaq.dataset.supportFaq);
+      supportUi.faqOpenId = Number(supportUi.faqOpenId) === id ? null : id;
+      renderSupportFaqs(true);
+      return;
+    }
+
+    if (event.target.closest('[data-support-scroll-faq]')) {
+      scrollSupportToFaq();
+      return;
+    }
+
+    if (event.target.closest('[data-support-handoff]')) {
+      requestSupportHuman();
+      return;
+    }
+
+    if (event.target.closest('[data-support-clear-attachment]')) {
+      clearSupportAttachment();
+      return;
+    }
+
+    const supportPrompt = event.target.closest('[data-support-suggest], [data-support-quick]');
+    if (supportPrompt) {
+      sendSupportMessage(supportPrompt.textContent || '');
       return;
     }
 
@@ -3096,23 +4522,36 @@
     else if (kind === 'budget') submitBudget(form);
     else if (kind === 'goal') submitGoal(form);
     else if (kind === 'redeem') submitRedeem(form);
-    else if (kind === 'support') submitSupport(form);
-    else if (kind === 'support-reply') submitSupportReply(form);
     else if (kind === 'external') submitExternal(form);
     else if (kind === 'external-transfer') submitExternalTransfer(form);
+    else if (kind === 'invest-fund') submitInvestFund(form);
+    else if (kind === 'invest-withdraw') submitInvestWithdraw(form);
+    else if (kind === 'invest-plan') submitInvestPlan(form);
     else if (kind === 'password') submitPassword(form);
     else if (kind === 'pin') submitPin(form);
   });
 
   document.addEventListener('input', (event) => {
-    const form = event.target.closest('[data-ticket-form]');
-    if (!form) return;
-    const id = Number(form.dataset.ticketForm);
+    if (!event.target || event.target.id !== 'supportChatInput') return;
+    if (supportUi.activeTicketId == null) return;
     const now = Date.now();
-    if (now - (typingSentAt.get(id) || 0) < 1500) return;
-    typingSentAt.set(id, now);
-    api(`/api/customer/support/${id}/typing`, { method: 'POST' }).catch(() => {});
+    if (now - supportTypingPingAt < 1500) return;
+    supportTypingPingAt = now;
+    api(`/api/customer/support/${supportUi.activeTicketId}/typing`, { method: 'POST' }).catch(() => {});
   });
+
+  if (supportChatFormEl) {
+    supportChatFormEl.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const input = supportChatInputEl;
+      const text = input ? input.value : '';
+      if (!text.trim() && !supportUi.attachment) {
+        if (input) input.focus();
+        return;
+      }
+      sendSupportMessage(text);
+    });
+  }
 
   document.addEventListener('change', (event) => {
     const target = event.target;
@@ -3124,15 +4563,34 @@
     } else if (target.id === 'avatarInput' && target.files && target.files[0]) {
       uploadAvatar(target.files[0]);
       target.value = '';
+    } else if (target.id === 'supportChatFile' && target.files && target.files[0]) {
+      setSupportAttachment(target.files[0]);
+      target.value = '';
+    } else if (target.id === 'budgetCategoryPick') {
+      const input = sheetBody.querySelector('input[name="category"]');
+      if (input && target.value) input.value = target.value;
     }
   });
 
   scrim.addEventListener('click', closeSheet);
   sheetClose.addEventListener('click', closeSheet);
+  if (supportCatScrimEl) supportCatScrimEl.addEventListener('click', closeSupportCategorySheet);
+  if (supportCatCloseEl) supportCatCloseEl.addEventListener('click', closeSupportCategorySheet);
 
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape' && sheet.classList.contains('is-open')) closeSheet();
+    if (event.key !== 'Escape') return;
+    if (supportUi.sheetOpen) {
+      closeSupportCategorySheet();
+      return;
+    }
+    if (supportUi.open) {
+      closeSupport();
+      return;
+    }
+    if (sheet.classList.contains('is-open')) closeSheet();
   });
+
+  document.addEventListener('futurebank:language', renderSupportLanguage);
 
   window.addEventListener('hashchange', () => {
     const name = window.location.hash.replace('#', '');
@@ -3173,6 +4631,7 @@
     }
     renderAll();
     startSupportPoll();
+    pollSupport(true);
     if (window.FBi18n) {
       if (state.user && state.user.language) {
         syncingLanguage = true;

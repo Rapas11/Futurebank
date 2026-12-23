@@ -1,0 +1,224 @@
+/* ==========================================================================
+   Futurebank Editorial — shared tokens, typography, theme layer
+   Loaded after each page stylesheet so the editorial palette and shared
+   light/dark surface tokens win everywhere.
+   ========================================================================== */
+
+@font-face {
+  font-family: "Instrument Serif";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/instrument-serif-normal-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/instrument-serif-normal-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/instrument-serif-italic-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Instrument Serif";
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/instrument-serif-italic-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 100 1000;
+  font-display: swap;
+  src: url("/fonts/dm-sans-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "DM Sans";
+  font-style: normal;
+  font-weight: 100 1000;
+  font-display: swap;
+  src: url("/fonts/dm-sans-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  color-scheme: light;
+
+  /* Editorial palette */
+  --ivory: #F8F6F0;
+  --paper: #FFFDF8;
+  --white: #FFFFFF;
+  --ink: #0E1B2A;
+  --ink-soft: #2A3A4B;
+  --muted: #687383;
+  --muted-light: #8D96A3;
+  --line: #E5DFD3;
+  --line-strong: #D5CEBF;
+  --navy: #0B1F3A;
+  --navy-2: #123055;
+  --cobalt: #1C5BFF;
+  --cobalt-soft: #E9EFFF;
+  --emerald: #0E7A5F;
+  --emerald-soft: #E5F3EE;
+  --amber: #A86400;
+  --amber-soft: #FBF1DE;
+  --rose: #B23A48;
+  --rose-soft: #FBEAEC;
+  --smoke: #F0EDE5;
+  --danger: #B23A48;
+  --danger-soft: #FBEAEC;
+
+  --serif: "Instrument Serif", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --sans: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font: var(--sans);
+  --radius: 18px;
+  --radius-sm: 12px;
+  --shadow-sm: 0 1px 2px rgba(14, 27, 42, 0.04);
+  --shadow: 0 1px 2px rgba(14, 27, 42, 0.04), 0 14px 34px -20px rgba(14, 27, 42, 0.22);
+  --shadow-lg: 0 30px 70px -32px rgba(14, 27, 42, 0.4);
+
+  /* Legacy aliases used by the production app + back-office stylesheets */
+  --bg: var(--ivory);
+  --surface: var(--white);
+  --surface-2: #F3F0E8;
+  --muted-2: #7C8796;
+  --line-soft: #EFEAE0;
+  --brand: var(--cobalt);
+  --brand-deep: #1247D6;
+  --brand-soft: var(--cobalt-soft);
+  --blue: var(--cobalt);
+  --blue-deep: #1247D6;
+  --blue-soft: var(--cobalt-soft);
+  --teal: var(--emerald);
+  --emerald-deep: #0A6450;
+  --green: var(--emerald);
+  --green-soft: var(--emerald-soft);
+  --hero-a: #123055;
+  --hero-b: #0B1F3A;
+  --card-border: rgba(14, 27, 42, 0.08);
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  --ivory: #090F16;
+  --paper: #0E1620;
+  --white: #121C28;
+  --ink: #F2F5F9;
+  --ink-soft: #D5DEE9;
+  --muted: #9AA8BA;
+  --muted-light: #75859A;
+  --line: #223040;
+  --line-strong: #33465B;
+  --navy: #F2F5F9;
+  --navy-2: #16263B;
+  --cobalt: #7A9EFF;
+  --cobalt-soft: rgba(122, 158, 255, 0.14);
+  --emerald: #4FD1AE;
+  --emerald-soft: rgba(79, 209, 174, 0.13);
+  --amber: #F0B45A;
+  --amber-soft: rgba(240, 180, 90, 0.14);
+  --rose: #F08A96;
+  --rose-soft: rgba(240, 138, 150, 0.14);
+  --smoke: #1A2533;
+  --danger: #F08A96;
+  --danger-soft: rgba(240, 138, 150, 0.14);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 16px 38px -22px rgba(0, 0, 0, 0.7);
+  --shadow-lg: 0 30px 70px -32px rgba(0, 0, 0, 0.85);
+
+  --bg: #090F16;
+  --surface: #121C28;
+  --surface-2: #172331;
+  --muted-2: #8191A6;
+  --line-soft: #1A2635;
+  --brand: #7A9EFF;
+  --brand-deep: #9CB8FF;
+  --brand-soft: rgba(122, 158, 255, 0.14);
+  --blue: #7A9EFF;
+  --blue-deep: #9CB8FF;
+  --blue-soft: rgba(122, 158, 255, 0.14);
+  --teal: #4FD1AE;
+  --emerald-deep: #6BE0C0;
+  --green: #4FD1AE;
+  --green-soft: rgba(79, 209, 174, 0.14);
+  --hero-a: #0D1A2C;
+  --hero-b: #070D16;
+  --card-border: rgba(255, 255, 255, 0.08);
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  font-family: var(--sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+::selection {
+  background: var(--cobalt);
+  color: #fff;
+}
+
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--cobalt);
+  outline-offset: 2px;
+}
+
+/* ---------------------------------------------------------------- theme toggle */
+
+.fb-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink-soft);
+  cursor: pointer;
+  flex: none;
+  transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.fb-theme-toggle:hover {
+  color: var(--ink);
+  border-color: var(--cobalt);
+  transform: translateY(-1px);
+}
+.fb-theme-toggle svg {
+  width: 17px;
+  height: 17px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.fb-theme-toggle__moon { display: block; }
+.fb-theme-toggle__sun { display: none; }
+html[data-theme="dark"] .fb-theme-toggle__moon { display: none; }
+html[data-theme="dark"] .fb-theme-toggle__sun { display: block; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fb-theme-toggle { transition: none; }
+}

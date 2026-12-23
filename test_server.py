@@ -239,6 +239,26 @@ class ServerTests(unittest.TestCase):
         self.assertIn("Futurebank", homepage)
         self.assertIn("Open an account", homepage)
         self.assertIn("/home.css", homepage)
+        self.assertIn('src="/theme.js"', homepage)
+        self.assertIn('href="/editorial.css"', homepage)
+        self.assertIn('name="color-scheme" content="light dark"', homepage)
+
+        with urllib.request.build_opener(NoRedirect()).open(self.base + "/theme.js") as response:
+            theme_js = response.read().decode("utf-8")
+        self.assertIn("prefers-color-scheme", theme_js)
+        self.assertIn("fb-theme", theme_js)
+
+        with urllib.request.build_opener(NoRedirect()).open(self.base + "/editorial.css") as response:
+            editorial_css = response.read().decode("utf-8")
+        self.assertIn('html[data-theme="dark"]', editorial_css)
+        self.assertIn("color-scheme: dark", editorial_css)
+
+        with urllib.request.build_opener(NoRedirect()).open(
+            self.base + "/fonts/dm-sans-latin.woff2"
+        ) as response:
+            self.assertEqual(response.status, 200)
+            self.assertIn("font/woff2", response.headers.get("Content-Type", ""))
+            self.assertGreater(len(response.read()), 0)
 
         with urllib.request.build_opener(NoRedirect()).open(self.base + "/home.html") as response:
             direct = response.read().decode("utf-8")

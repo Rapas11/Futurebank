@@ -14,6 +14,12 @@ import { handleApi } from "./api.js";
 const STATIC_FILES = new Set([
   "styles.css", "app.js", "i18n.js", "auth.css", "auth.js",
   "signup.js", "setup.js", "admin.css", "admin.js", "home.css",
+  "editorial.css", "theme.js",
+  "fonts/dm-sans-latin.woff2", "fonts/dm-sans-latin-ext.woff2",
+  "fonts/instrument-serif-normal-latin.woff2",
+  "fonts/instrument-serif-normal-latin-ext.woff2",
+  "fonts/instrument-serif-italic-latin.woff2",
+  "fonts/instrument-serif-italic-latin-ext.woff2",
 ]);
 const PAGE_FILES = new Set([
   "index.html", "login.html", "signup.html", "admin.html", "admin-setup.html", "home.html",
@@ -30,6 +36,7 @@ const MIME = {
   ".jpeg": "image/jpeg",
   ".webp": "image/webp",
   ".ico": "image/x-icon",
+  ".woff2": "font/woff2",
 };
 
 const CSP =

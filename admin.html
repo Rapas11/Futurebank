@@ -3,10 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#071a33">
+  <meta name="theme-color" content="#F8F6F0">
+  <meta name="color-scheme" content="light dark">
   <meta name="robots" content="noindex">
   <title>Back office · Futurebank</title>
+  <script src="/theme.js"></script>
   <link rel="stylesheet" href="admin.css">
+  <link rel="stylesheet" href="/editorial.css">
   <script src="admin.js" defer></script>
 </head>
 <body class="admin-body">
@@ -54,6 +57,19 @@
     <symbol id="a-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
       <path d="M6 6l12 12M18 6 6 18"/>
     </symbol>
+    <symbol id="a-trend" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3.5 17.5 9 12l3.6 3.6L20.5 7.5"/>
+      <path d="M15 7.5h5.5V13"/>
+    </symbol>
+    <symbol id="a-wallet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3.5 7.5A2.5 2.5 0 0 1 6 5h11.5A2.5 2.5 0 0 1 20 7.5v9a2.5 2.5 0 0 1-2.5 2.5H6a2.5 2.5 0 0 1-2.5-2.5v-9Z"/>
+      <path d="M3.5 9.5h17"/>
+      <path d="M15.5 13.5h2"/>
+    </symbol>
+    <symbol id="a-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="8.5"/>
+      <path d="M12 7.5V12l3 2"/>
+    </symbol>
   </svg>
 
   <div class="admin-shell">
@@ -93,12 +109,30 @@
         <button class="nav-item" data-view="loans">
           <svg class="icon"><use href="#a-card"/></svg><span>Loans</span>
         </button>
+        <button class="nav-item" data-view="investments">
+          <svg class="icon"><use href="#a-trend"/></svg><span>Investments</span>
+        </button>
+        <button class="nav-item" data-view="investment-wallet">
+          <svg class="icon"><use href="#a-wallet"/></svg><span>Investment wallet</span>
+        </button>
+        <button class="nav-item" data-view="funding">
+          <svg class="icon"><use href="#a-wallet"/></svg><span>Funding details</span>
+        </button>
+        <button class="nav-item" data-view="investment-plans">
+          <svg class="icon"><use href="#a-grid"/></svg><span>Investment plans</span>
+        </button>
         <button class="nav-item" data-view="deposits">
           <svg class="icon"><use href="#a-camera"/></svg><span>Deposits</span>
         </button>
         <button class="nav-item" data-view="support">
           <svg class="icon"><use href="#a-mail"/></svg><span>Support</span>
           <span class="nav-badge" id="supportBadge" hidden></span>
+        </button>
+        <button class="nav-item" data-view="faqs">
+          <svg class="icon"><use href="#a-list"/></svg><span>FAQs</span>
+        </button>
+        <button class="nav-item" data-view="security">
+          <svg class="icon"><use href="#a-shield"/></svg><span>Security</span>
         </button>
         <button class="nav-item" data-view="audit">
           <svg class="icon"><use href="#a-shield"/></svg><span>Audit log</span>
@@ -262,6 +296,80 @@
           </section>
         </section>
 
+        <section class="view" id="view-investments">
+          <section class="card">
+            <header class="card__head">
+              <h2>Investments</h2>
+              <span class="muted-sm">Start a pending plan once ready, or release the payout at maturity</span>
+            </header>
+            <div class="table-wrap" id="investmentList"></div>
+          </section>
+        </section>
+
+        <section class="view" id="view-investment-wallet">
+          <section class="card">
+            <header class="card__head">
+              <h2>Investment wallet requests</h2>
+              <span class="muted-sm">Manual bank transfers credit the investment wallet only once marked complete</span>
+            </header>
+            <div class="table-wrap" id="investmentTransferList"></div>
+          </section>
+        </section>
+
+        <section class="view" id="view-funding">
+          <section class="card">
+            <header class="card__head">
+              <h2>Investment funding bank details</h2>
+              <span class="muted-sm">Shown to customers in Add funds with a 10-minute reference countdown</span>
+            </header>
+            <form class="form funding-settings" id="fundingDetailsForm" data-form="funding-details" novalidate>
+              <div class="form-grid">
+                <label class="field">
+                  <span>Bank name</span>
+                  <input name="bankName" maxlength="80" required>
+                </label>
+                <label class="field">
+                  <span>Account holder</span>
+                  <input name="accountHolder" maxlength="100" required>
+                </label>
+                <label class="field">
+                  <span>Account number</span>
+                  <input name="accountNumber" maxlength="40" required>
+                </label>
+                <label class="field">
+                  <span>Routing number</span>
+                  <input name="routingNumber" maxlength="40" required>
+                </label>
+                <label class="field">
+                  <span>SWIFT / BIC</span>
+                  <input name="swiftCode" maxlength="24">
+                </label>
+              </div>
+              <label class="field">
+                <span>Transfer instructions</span>
+                <textarea name="instructions" rows="4" maxlength="800"></textarea>
+              </label>
+              <p class="muted-sm" id="fundingDetailsMeta"></p>
+              <p class="form-error" role="alert" hidden></p>
+              <div class="form-actions">
+                <button class="btn btn--primary" type="submit">Save funding details</button>
+              </div>
+            </form>
+          </section>
+        </section>
+
+        <section class="view" id="view-investment-plans">
+          <section class="card">
+            <header class="card__head">
+              <h2>Investment plans</h2>
+              <button class="btn btn--primary" id="newPlanBtn" data-action="new-plan">
+                <svg class="icon"><use href="#a-plus"/></svg> New plan
+              </button>
+            </header>
+            <div class="table-wrap" id="investmentPlanList"></div>
+          </section>
+        </section>
+
         <section class="view" id="view-deposits">
           <section class="card">
             <header class="card__head">
@@ -276,9 +384,91 @@
           <section class="card">
             <header class="card__head">
               <h2>Support inbox</h2>
-              <span class="muted-sm">Replies appear in the customer's app</span>
+              <span class="muted-sm">Replies appear live in the customer's app</span>
             </header>
+            <div class="toolbar">
+              <select id="supportCategoryFilter" aria-label="Filter support topic">
+                <option value="">All topics</option>
+                <option value="transfers">Transfers</option>
+                <option value="cards">Cards &amp; payments</option>
+                <option value="account">Account &amp; deposits</option>
+                <option value="bills">Bills &amp; loans</option>
+                <option value="fraud">Report fraud</option>
+                <option value="other">General</option>
+              </select>
+              <button class="btn btn--ghost" id="manageMacrosBtn" type="button" data-action="manage-macros">Saved replies</button>
+              <span class="muted-sm" id="supportSummary"></span>
+            </div>
             <div class="table-wrap" id="supportList"></div>
+          </section>
+        </section>
+
+        <section class="view" id="view-faqs">
+          <section class="card">
+            <header class="card__head">
+              <h2>Help centre FAQs</h2>
+              <span class="muted-sm">Shown in the customer Service Centre in all 6 languages</span>
+            </header>
+            <div class="toolbar">
+              <select id="faqCategoryFilter" aria-label="Filter FAQ topic">
+                <option value="">All topics</option>
+                <option value="transfers">Transfers</option>
+                <option value="cards">Cards &amp; payments</option>
+                <option value="account">Account &amp; deposits</option>
+                <option value="bills">Bills &amp; loans</option>
+                <option value="fraud">Report fraud</option>
+                <option value="other">General</option>
+              </select>
+              <button class="btn btn--primary" id="newFaqBtn" data-action="new-faq">
+                <svg class="icon"><use href="#a-plus"/></svg> New FAQ
+              </button>
+            </div>
+            <div class="table-wrap" id="faqList"></div>
+          </section>
+        </section>
+
+        <section class="view" id="view-security">
+          <div class="security-grid">
+            <section class="card">
+              <header class="card__head">
+                <h2>Recovery codes</h2>
+                <span class="pill" id="recoveryHealth">—</span>
+              </header>
+              <div class="security-body" id="securitySummary">
+                <p class="table-empty">Loading security status…</p>
+              </div>
+            </section>
+            <section class="card">
+              <header class="card__head">
+                <h2>Generate new recovery codes</h2>
+              </header>
+              <div class="security-body">
+                <p class="confirm-copy">Generating a new set immediately disables every old code. The 8 new single-use codes are shown once, then never again.</p>
+                <form class="form" id="recoveryForm" data-form="recovery" novalidate>
+                  <label class="field">
+                    <span>Current admin password</span>
+                    <input name="password" type="password" autocomplete="current-password" placeholder="Enter your password" required>
+                  </label>
+                  <p class="form-error" role="alert" hidden></p>
+                  <div class="form-actions">
+                    <button class="btn btn--primary" type="submit">Generate new codes</button>
+                  </div>
+                </form>
+              </div>
+            </section>
+          </div>
+          <section class="card security-notes">
+            <header class="card__head">
+              <h2>Admin account protection</h2>
+            </header>
+            <div class="security-body">
+              <ul class="security-list">
+                <li><strong>One administrator only.</strong> The database physically enforces a single admin account.</li>
+                <li><strong>One-time setup.</strong> The setup page retires as soon as the admin exists.</li>
+                <li><strong>Recovery codes.</strong> 8 hashed, single-use codes reset the admin password without email; each code stops working after one use.</li>
+                <li><strong>Session reset.</strong> Using a recovery code signs out every existing admin session.</li>
+              </ul>
+            </div>
           </section>
         </section>
 

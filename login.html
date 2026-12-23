@@ -3,9 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#071a33">
+  <meta name="theme-color" content="#F8F6F0">
+  <meta name="color-scheme" content="light dark">
   <title>Sign in · Futurebank</title>
+  <script src="/theme.js"></script>
   <link rel="stylesheet" href="/auth.css">
+  <link rel="stylesheet" href="/editorial.css">
   <script src="/i18n.js" defer></script>
   <script src="/auth.js" defer></script>
 </head>
@@ -45,6 +48,8 @@
       <h1 id="authTitle">Welcome back</h1>
       <p class="auth-sub" id="authSub">Sign in to view your accounts and activity.</p>
 
+      <p class="auth-success" id="authNotice" role="status" hidden></p>
+
       <form class="auth-form" id="loginForm" novalidate>
         <label class="auth-field">
           <span>Email</span>
@@ -63,8 +68,40 @@
         <button class="auth-submit" type="submit" id="loginBtn">Sign in</button>
       </form>
 
+      <form class="auth-form" id="recoverForm" hidden novalidate>
+        <p class="auth-hint">Enter your email, one unused recovery code and a new password. Each code works once and is then used up.</p>
+        <label class="auth-field">
+          <span>Email</span>
+          <input name="email" type="email" autocomplete="username" placeholder="you@example.com" required>
+        </label>
+        <label class="auth-field">
+          <span>Recovery code</span>
+          <input name="code" type="text" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="FB-XXXX-XXXX" required>
+        </label>
+        <label class="auth-field">
+          <span>New password</span>
+          <span class="auth-password">
+            <input name="newPassword" type="password" autocomplete="new-password" placeholder="Create a new password" required>
+            <button type="button" class="auth-reveal" id="recoverReveal" aria-label="Show password">
+              <svg class="icon"><use id="recoverRevealIcon" href="#i-eye"/></svg>
+            </button>
+          </span>
+        </label>
+        <p class="auth-hint">8 or more characters, with upper and lower case letters and a number.</p>
+        <label class="auth-field">
+          <span>Confirm new password</span>
+          <input name="confirm" type="password" autocomplete="new-password" placeholder="Re-enter the new password" required>
+        </label>
+        <p class="auth-error" id="recoverError" role="alert" hidden></p>
+        <button class="auth-submit" type="submit" id="recoverBtn">Reset password</button>
+        <button class="auth-back" type="button" id="recoverBack">Back to sign in</button>
+      </form>
+
       <p class="auth-signup" id="signupRow">New to Futurebank? <a href="/signup">Create a profile</a></p>
-      <p class="auth-fine" id="forgotRow">Forgot your password? Contact your account team to have it reset.</p>
+      <p class="auth-fine" id="forgotRow">
+        <span id="forgotText">Forgot your password? Contact your account team to have it reset.</span>
+        <button type="button" class="auth-linkbtn" id="forgotBtn" hidden>Use a recovery code</button>
+      </p>
     </section>
 
     <footer class="auth-foot">

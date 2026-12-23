@@ -553,7 +553,32 @@ class WorkerFeatureTests(WorkerHarness):
         status, body, headers = raw_request(self.base, "GET", "/home.css", opener=anon)
         self.assertEqual(status, 200)
         self.assertIn("text/css", headers.get("Content-Type", ""))
-        self.assertNotIn("prefers-color-scheme", body.lower())
+        self.assertIn('html[data-theme="dark"]', body)
+
+        status, theme_js, headers = raw_request(self.base, "GET", "/theme.js", opener=anon)
+        self.assertEqual(status, 200)
+        self.assertIn("javascript", headers.get("Content-Type", "").lower())
+        for marker in ("fb-theme", "prefers-color-scheme", "data-theme", "localStorage"):
+            self.assertIn(marker, theme_js)
+
+        status, editorial_css, headers = raw_request(self.base, "GET", "/editorial.css", opener=anon)
+        self.assertEqual(status, 200)
+        self.assertIn("text/css", headers.get("Content-Type", ""))
+        self.assertIn('html[data-theme="dark"]', editorial_css)
+        self.assertIn("color-scheme: dark", editorial_css)
+        self.assertIn("@font-face", editorial_css)
+
+        for font in (
+            "/fonts/dm-sans-latin.woff2",
+            "/fonts/dm-sans-latin-ext.woff2",
+            "/fonts/instrument-serif-normal-latin.woff2",
+            "/fonts/instrument-serif-normal-latin-ext.woff2",
+            "/fonts/instrument-serif-italic-latin.woff2",
+            "/fonts/instrument-serif-italic-latin-ext.woff2",
+        ):
+            status, _, headers = raw_request(self.base, "GET", font, opener=anon)
+            self.assertEqual(status, 200, font)
+            self.assertIn("font/woff2", headers.get("Content-Type", ""), font)
 
         status, body, headers = raw_request(self.base, "GET", "/home.html", opener=anon)
         self.assertEqual(status, 200)
@@ -1270,7 +1295,10 @@ class WorkerFeatureTests(WorkerHarness):
 
         status, body, headers = raw_request(self.base, "GET", "/login", opener=anon)
         self.assertEqual(status, 200)
-        self.assertIn('name="theme-color" content="#f3f7fc"', body)
+        self.assertIn('name="theme-color" content="#F8F6F0"', body)
+        self.assertIn('name="color-scheme" content="light dark"', body)
+        self.assertIn('src="/theme.js"', body)
+        self.assertIn('href="/editorial.css"', body)
         self.assertIn('id="recoverForm"', body)
         self.assertIn('id="authNotice"', body)
         self.assertIn('name="code"', body)
@@ -1283,7 +1311,9 @@ class WorkerFeatureTests(WorkerHarness):
         self.assertIn("Everyday Checking", body)
         self.assertIn("$0.00", body)
         self.assertNotIn("Opening balance", body)
-        self.assertIn('name="theme-color" content="#f3f7fc"', body)
+        self.assertIn('name="theme-color" content="#F8F6F0"', body)
+        self.assertIn('src="/theme.js"', body)
+        self.assertIn('href="/editorial.css"', body)
 
         status, body, headers = raw_request(self.base, "GET", "/admin/login", opener=anon)
         self.assertEqual(status, 200)
@@ -1300,9 +1330,10 @@ class WorkerFeatureTests(WorkerHarness):
             'id="signOutBtn"',
         ):
             self.assertIn(marker, body)
-        self.assertIn('name="theme-color" content="#f3f7fc"', body)
+        self.assertIn('name="theme-color" content="#F8F6F0"', body)
+        self.assertIn('src="/theme.js"', body)
+        self.assertIn('href="/editorial.css"', body)
         self.assertNotIn("Opening balance", body)
-        self.assertNotIn("prefers-color-scheme", body.lower())
 
         admin = self.admin()
         status, body, headers = admin.request("GET", "/admin")
@@ -1312,15 +1343,29 @@ class WorkerFeatureTests(WorkerHarness):
             'id="faqList"', 'id="recoveryForm"', 'id="newFaqBtn"',
         ):
             self.assertIn(marker, body)
-        self.assertIn('name="theme-color" content="#f3f6fb"', body)
+        self.assertIn('name="theme-color" content="#F8F6F0"', body)
+        self.assertIn('src="/theme.js"', body)
+        self.assertIn('href="/editorial.css"', body)
 
-        for path in ("/styles.css", "/auth.css", "/admin.css"):
+        for path in ("/styles.css", "/admin.css", "/home.css"):
             status, text, _ = raw_request(self.base, "GET", path, opener=anon)
-            self.assertEqual(status, 200)
-            lower = text.lower()
-            self.assertNotIn("prefers-color-scheme", lower)
-            self.assertNotIn("color-scheme: dark", lower)
-            self.assertNotIn("data-theme", lower)
+            self.assertEqual(status, 200, path)
+            self.assertIn('html[data-theme="dark"]', text, path)
+
+        status, auth_css, _ = raw_request(self.base, "GET", "/auth.css", opener=anon)
+        self.assertEqual(status, 200)
+        for token in ("var(--paper)", "var(--ink)", "var(--surface-2)", "var(--sans)"):
+            self.assertIn(token, auth_css)
+
+        status, theme_js, _ = raw_request(self.base, "GET", "/theme.js", opener=anon)
+        self.assertEqual(status, 200)
+        self.assertIn("prefers-color-scheme", theme_js)
+        self.assertIn("fb-theme", theme_js)
+
+        status, editorial_css, _ = raw_request(self.base, "GET", "/editorial.css", opener=anon)
+        self.assertEqual(status, 200)
+        self.assertIn("color-scheme: dark", editorial_css)
+        self.assertIn(".woff2", editorial_css)
 
         # The temporary support preview is retired once the real support UI
         # ships; its page, markup and script must no longer be reachable.
@@ -1335,8 +1380,10 @@ class WorkerFeatureTests(WorkerHarness):
         self.assertEqual(status, 200)
         self.assertIn("text/html", headers.get("Content-Type", ""))
         self.assertIn("charset=utf-8", headers.get("Content-Type", "").lower())
-        self.assertNotIn("prefers-color-scheme", body.lower())
-        self.assertNotIn("data-theme", body.lower())
+        self.assertIn('name="theme-color" content="#F8F6F0"', body)
+        self.assertIn('name="color-scheme" content="light dark"', body)
+        self.assertIn('src="/theme.js"', body)
+        self.assertIn('href="/editorial.css"', body)
         for marker in (
             "home-hero", "home-trust", "home-features", "home-checklist",
             "home-footer", "Open an account", "Sign in to Futurebank",
@@ -1353,10 +1400,7 @@ class WorkerFeatureTests(WorkerHarness):
         status, css, headers = raw_request(self.base, "GET", "/home.css", opener=anon)
         self.assertEqual(status, 200)
         self.assertIn("text/css", headers.get("Content-Type", ""))
-        css_lower = css.lower()
-        self.assertNotIn("prefers-color-scheme", css_lower)
-        self.assertNotIn("color-scheme: dark", css_lower)
-        self.assertNotIn("data-theme", css_lower)
+        self.assertIn('html[data-theme="dark"]', css)
         self.assertIn("home-hero", css)
 
         status, direct, headers = raw_request(self.base, "GET", "/home.html", opener=anon)
@@ -3028,7 +3072,9 @@ class FreshWorkerTests(unittest.TestCase):
         self.assertIn('id="setupForm"', body)
         self.assertIn('id="recoveryBlock"', body)
         self.assertIn("8 single-use recovery codes", body)
-        self.assertIn('name="theme-color" content="#f3f7fc"', body)
+        self.assertIn('name="theme-color" content="#F8F6F0"', body)
+        self.assertIn('src="/theme.js"', body)
+        self.assertIn('href="/editorial.css"', body)
         self.assertNotIn("Opening balance", body)
 
         status, body, headers = raw_request(self.base, "GET", "/admin/login", opener=self.anon)

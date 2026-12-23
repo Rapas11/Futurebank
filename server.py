@@ -45,7 +45,16 @@ from security import (
 ROOT = Path(__file__).resolve().parent
 DEFAULT_DB = ROOT / "futurebank.db"
 MAX_BODY = 4_000_000
-STATIC_FILES = {"styles.css", "app.js", "i18n.js", "auth.css", "auth.js", "signup.js", "setup.js", "admin.css", "admin.js", "home.css"}
+STATIC_FILES = {
+    "styles.css", "app.js", "i18n.js", "auth.css", "auth.js",
+    "signup.js", "setup.js", "admin.css", "admin.js", "home.css",
+    "editorial.css", "theme.js",
+    "fonts/dm-sans-latin.woff2", "fonts/dm-sans-latin-ext.woff2",
+    "fonts/instrument-serif-normal-latin.woff2",
+    "fonts/instrument-serif-normal-latin-ext.woff2",
+    "fonts/instrument-serif-italic-latin.woff2",
+    "fonts/instrument-serif-italic-latin-ext.woff2",
+}
 PAGE_FILES = {"index.html", "login.html", "signup.html", "admin.html", "admin-setup.html", "home.html"}
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -866,7 +875,7 @@ class Handler(BaseHTTPRequestHandler):
         if not path.is_file():
             raise ApiError(404, "Not found.")
         data = path.read_bytes()
-        ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
+        ctype = "font/woff2" if name.endswith(".woff2") else (mimetypes.guess_type(name)[0] or "application/octet-stream")
         if ctype.startswith("text/") or ctype in ("application/javascript", "application/json"):
             ctype += "; charset=utf-8"
         self.send_response(status)

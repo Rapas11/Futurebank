@@ -49,6 +49,26 @@
     other: 'Card',
   }[brand] || 'Card');
 
+  const SUPPORT_TOPIC_LABELS = {
+    transfers: 'Transfers',
+    cards: 'Cards & payments',
+    account: 'Account & deposits',
+    bills: 'Bills & loans',
+    fraud: 'Report fraud',
+    other: 'General',
+  };
+
+  const FAQ_LANGUAGES = [
+    { code: 'en', label: 'English' },
+    { code: 'es', label: 'Español' },
+    { code: 'fr', label: 'Français' },
+    { code: 'de', label: 'Deutsch' },
+    { code: 'vi', label: 'Tiếng Việt' },
+    { code: 'th', label: 'ไทย' },
+  ];
+
+  const topicLabel = (category) => SUPPORT_TOPIC_LABELS[category] || SUPPORT_TOPIC_LABELS.other;
+
   const shortDate = (iso) => {
     if (!iso) return '—';
     const d = new Date(iso);
@@ -124,17 +144,27 @@
     view: 'overview',
     customers: [],
     accounts: [],
+    accountCustomers: [],
+    expandedCustomers: new Set(),
     transactions: [],
     audit: [],
     support: [],
     supportUnread: 0,
     supportListSig: '',
     openTicketId: null,
+    faqs: [],
+    security: null,
     deposits: [],
     wires: [],
     moneyRequests: [],
     cardRequests: [],
     loans: [],
+    investmentPlans: [],
+    investmentTransfers: [],
+    investments: [],
+    fundingDetails: null,
+    supportMacros: [],
+    ticketAttachment: null,
   };
 
   const els = {
@@ -161,7 +191,19 @@
     moneyRequestList: document.getElementById('moneyRequestList'),
     cardRequestList: document.getElementById('cardRequestList'),
     loanList: document.getElementById('loanList'),
+    investmentList: document.getElementById('investmentList'),
+    investmentTransferList: document.getElementById('investmentTransferList'),
+    investmentPlanList: document.getElementById('investmentPlanList'),
+    fundingDetailsForm: document.getElementById('fundingDetailsForm'),
+    fundingDetailsMeta: document.getElementById('fundingDetailsMeta'),
     supportList: document.getElementById('supportList'),
+    supportCategoryFilter: document.getElementById('supportCategoryFilter'),
+    supportSummary: document.getElementById('supportSummary'),
+    faqList: document.getElementById('faqList'),
+    faqCategoryFilter: document.getElementById('faqCategoryFilter'),
+    newFaqBtn: document.getElementById('newFaqBtn'),
+    recoveryHealth: document.getElementById('recoveryHealth'),
+    securitySummary: document.getElementById('securitySummary'),
     customerSearch: document.getElementById('customerSearch'),
     accountSearch: document.getElementById('accountSearch'),
     accountStatus: document.getElementById('accountStatus'),
@@ -185,8 +227,14 @@
     payments: { title: 'Payments', eyebrow: 'Processing queue' },
     'card-requests': { title: 'Card requests', eyebrow: 'Review queue' },
     loans: { title: 'Loans', eyebrow: 'Review queue' },
+    investments: { title: 'Investments', eyebrow: 'Investment queue' },
+    'investment-wallet': { title: 'Investment wallet', eyebrow: 'Wallet queue' },
+    funding: { title: 'Funding details', eyebrow: 'Bank transfer instructions' },
+    'investment-plans': { title: 'Investment plans', eyebrow: 'Product catalogue' },
     deposits: { title: 'Deposits', eyebrow: 'Review queue' },
     support: { title: 'Support', eyebrow: 'Customer inbox' },
+    faqs: { title: 'FAQs', eyebrow: 'Help centre' },
+    security: { title: 'Security', eyebrow: 'Admin protection' },
     audit: { title: 'Audit log', eyebrow: 'Governance' },
   };
 
@@ -203,12 +251,15 @@
   // ------------------------------------------------------------------ modal
 
   let lastFocus = null;
+  let recoveryModalCodes = [];
 
-  function openModal({ kicker = '', title = '', body = '', focus = '' }) {
+  function openModal({ kicker = '', title = '', body = '', focus = '', wide = false }) {
     lastFocus = document.activeElement;
     els.modalKicker.textContent = kicker;
     els.modalTitle.textContent = title;
     els.modalBody.innerHTML = body;
+    const panel = els.modal.querySelector('.modal__panel');
+    if (panel) panel.classList.toggle('modal__panel--wide', Boolean(wide));
     els.modal.classList.add('is-open');
     els.modal.setAttribute('aria-hidden', 'false');
     document.body.style.overflow = 'hidden';
@@ -220,12 +271,23 @@
   function closeModal() {
     if (!els.modal.classList.contains('is-open')) return;
     state.openTicketId = null;
+    state.ticketAttachment = null;
+    recoveryModalCodes = [];
     els.modal.classList.remove('is-open');
     els.modal.setAttribute('aria-hidden', 'true');
     els.modalBody.innerHTML = '';
+    const panel = els.modal.querySelector('.modal__panel');
+    if (panel) panel.classList.remove('modal__panel--wide');
     document.body.style.overflow = '';
     if (lastFocus && typeof lastFocus.focus === 'function') lastFocus.focus({ preventScroll: true });
     lastFocus = null;
+  }
+
+  function setInlineError(form, message) {
+    const box = form.querySelector('.form-error');
+    if (!box) return;
+    box.textContent = message || '';
+    box.hidden = !message;
   }
 
   function formError(message) {
@@ -321,8 +383,14 @@
       else if (name === 'payments') await loadMoneyRequests();
       else if (name === 'card-requests') await loadCardRequests();
       else if (name === 'loans') await loadLoans();
+      else if (name === 'investments') await loadInvestments();
+      else if (name === 'investment-wallet') await loadInvestmentTransfers();
+      else if (name === 'funding') await loadFundingDetails();
+      else if (name === 'investment-plans') await loadInvestmentPlans();
       else if (name === 'deposits') await loadDeposits();
       else if (name === 'support') await loadSupport();
+      else if (name === 'faqs') await loadFaqs();
+      else if (name === 'security') await loadSecurity();
       else if (name === 'audit') await loadAudit();
     } catch (err) {
       toast(err.message || 'Could not load this view.', true);
@@ -340,6 +408,10 @@
     const activeAccounts = Number(stats.activeAccounts || 0);
     const frozenAccounts = Number(stats.frozenAccounts || 0);
     const pending = Number(stats.pendingTransactions || 0);
+    const pendingWallet = Number(stats.pendingInvestmentTransfers || 0);
+    const pendingInvestments = Number(stats.pendingInvestments || 0);
+    const activeInvestments = Number(stats.activeInvestments || 0);
+    const maturedInvestments = Number(stats.maturedInvestments || 0);
     const cards = [
       {
         label: 'Customers',
@@ -360,7 +432,17 @@
       {
         label: 'Pending',
         value: String(pending),
-        foot: `${Number(stats.pendingDeposits || 0)} deposits · ${Number(stats.pendingMoneyRequests || 0)} payments · ${Number(stats.pendingWires || 0)} wires · ${Number(stats.pendingLoans || 0)} loans · ${Number(stats.pendingCardRequests || 0)} cards · ${Number(stats.openTickets || 0)} tickets`,
+        foot: `${Number(stats.pendingDeposits || 0)} deposits · ${Number(stats.pendingMoneyRequests || 0)} payments · ${Number(stats.pendingWires || 0)} wires · ${Number(stats.pendingLoans || 0)} loans · ${Number(stats.pendingCardRequests || 0)} cards · ${pendingWallet} wallet · ${pendingInvestments} investments · ${Number(stats.openTickets || 0)} tickets`,
+      },
+      {
+        label: 'Investment wallet',
+        value: usd(stats.investmentWalletBalanceCents),
+        foot: `${pendingWallet} wallet request${pendingWallet === 1 ? '' : 's'} · ${pendingInvestments} investment${pendingInvestments === 1 ? '' : 's'} pending`,
+      },
+      {
+        label: 'Investments',
+        value: String(activeInvestments),
+        foot: `${activeInvestments} active · ${maturedInvestments} matured · ${pendingInvestments} pending`,
       },
     ];
     els.statGrid.innerHTML = cards.map((card) => `
@@ -538,65 +620,101 @@
     const suffix = params.toString() ? `?${params}` : '';
     const data = await api(`/api/admin/accounts${suffix}`);
     state.accounts = data.accounts || [];
+    state.accountCustomers = data.customers || [];
     renderAccounts();
   }
 
+  function accountActionButtons(a) {
+    const status = a.status || 'active';
+    const actions = [];
+    actions.push(`<button type="button" data-action="edit-account" data-id="${a.id}">Edit</button>`);
+    actions.push(`<button type="button" data-action="adjust-account" data-id="${a.id}">Adjust</button>`);
+    actions.push(`<button type="button" data-action="autofill-account" data-id="${a.id}">Auto-fill</button>`);
+    if (status === 'active') {
+      actions.push(`<button type="button" data-action="account-status" data-id="${a.id}" data-status="frozen">Freeze</button>`);
+    } else if (status === 'frozen') {
+      actions.push(`<button type="button" data-action="account-status" data-id="${a.id}" data-status="active">Unfreeze</button>`);
+    }
+    if (status !== 'closed') {
+      actions.push(`<button type="button" class="is-danger" data-action="account-status" data-id="${a.id}" data-status="closed">Close</button>`);
+    } else {
+      actions.push(`<button type="button" data-action="account-status" data-id="${a.id}" data-status="active">Reopen</button>`);
+    }
+    return actions;
+  }
+
+  function accountRowHtml(a, nested = false) {
+    const status = a.status || 'active';
+    const actions = accountActionButtons(a);
+    return `
+      <tr class="${nested ? 'account-child-row' : ''}" data-account-id="${a.id}">
+        <td>
+          <div class="cell-entity${nested ? ' cell-entity--nested' : ''}">
+            <span class="entity-mark${a.type === 'savings' ? ' entity-mark--green' : ''}">${esc(typeLabel(a.type).slice(0, 2).toUpperCase())}</span>
+            <span class="cell-entity__main">
+              <span class="cell-entity__name">${esc(a.name)} · ${esc(accountNumberLabel(a.accountNumber))}</span>
+              <span class="cell-entity__meta">••${esc(a.last4)}${a.meta ? ' · ' + esc(a.meta) : ''}</span>
+            </span>
+          </div>
+        </td>
+        <td>${esc(typeLabel(a.type))}</td>
+        <td class="money${a.balanceCents < 0 ? ' money--muted' : ''}">${esc(signedUsd(a.balanceCents))}</td>
+        <td><span class="pill pill--${status}">${esc(status)}</span></td>
+        <td>${esc(shortDate(a.updatedAt))}</td>
+        <td><div class="row-actions">${actions.join('')}</div></td>
+      </tr>`;
+  }
+
   function renderAccounts() {
-    const rows = state.accounts;
-    if (!rows.length) {
+    const groups = state.accountCustomers;
+    if (!groups.length) {
       els.accountsTable.innerHTML = '<p class="table-empty">No accounts match these filters.</p>';
       return;
     }
     els.accountsTable.innerHTML = `
-      <table class="data">
+      <table class="data accounts-grouped">
         <thead>
           <tr>
-            <th>Account</th><th>Owner</th><th>Type</th><th>Balance</th>
+            <th>Customer / account</th><th>Type</th><th>Balance</th>
             <th>Status</th><th>Updated</th><th>Actions</th>
           </tr>
         </thead>
         <tbody>
-          ${rows.map((a) => {
-            const status = a.status || 'active';
-            const actions = [];
-            actions.push(`<button type="button" data-action="edit-account" data-id="${a.id}">Edit</button>`);
-            actions.push(`<button type="button" data-action="adjust-account" data-id="${a.id}">Adjust</button>`);
-            if (status === 'active') {
-              actions.push(`<button type="button" data-action="account-status" data-id="${a.id}" data-status="frozen">Freeze</button>`);
-            } else if (status === 'frozen') {
-              actions.push(`<button type="button" data-action="account-status" data-id="${a.id}" data-status="active">Unfreeze</button>`);
-            }
-            if (status !== 'closed') {
-              actions.push(`<button type="button" class="is-danger" data-action="account-status" data-id="${a.id}" data-status="closed">Close</button>`);
-            } else {
-              actions.push(`<button type="button" data-action="account-status" data-id="${a.id}" data-status="active">Reopen</button>`);
-            }
+          ${groups.map((group) => {
+            const expanded = state.expandedCustomers.has(String(group.userId));
+            const count = Number(group.accountCount || (group.accounts || []).length || 0);
             return `
-              <tr>
+              <tr class="account-group-row${expanded ? ' is-open' : ''}" data-action="toggle-account-group" data-user-id="${group.userId}" aria-expanded="${expanded}">
                 <td>
                   <div class="cell-entity">
-                    <span class="entity-mark${a.type === 'savings' ? ' entity-mark--green' : ''}">${esc(typeLabel(a.type).slice(0, 2).toUpperCase())}</span>
+                    <span class="entity-mark entity-mark--group">${esc(initials(group.ownerName))}</span>
                     <span class="cell-entity__main">
-                      <span class="cell-entity__name">${esc(a.name)} · ${esc(accountNumberLabel(a.accountNumber))}</span>
-                      <span class="cell-entity__meta">••${esc(a.last4)}${a.meta ? ' · ' + esc(a.meta) : ''}</span>
+                      <span class="cell-entity__name">${esc(group.ownerName || 'Customer')}
+                        <span class="group-count">${count} account${count === 1 ? '' : 's'}</span>
+                      </span>
+                      <span class="cell-entity__meta">${esc(group.ownerEmail || '')}</span>
                     </span>
+                    <svg class="icon group-chev${expanded ? ' is-open' : ''}" aria-hidden="true"><use href="#a-list"/></svg>
                   </div>
                 </td>
-                <td>
-                  <div class="cell-entity__main">
-                    <span class="cell-entity__name">${esc(a.ownerName || '')}</span>
-                    <span class="cell-entity__meta">${esc(a.ownerEmail || '')}</span>
-                  </div>
-                </td>
-                <td>${esc(typeLabel(a.type))}</td>
-                <td class="money${a.balanceCents < 0 ? ' money--muted' : ''}">${esc(signedUsd(a.balanceCents))}</td>
-                <td><span class="pill pill--${status}">${esc(status)}</span></td>
-                <td>${esc(shortDate(a.updatedAt))}</td>
-                <td><div class="row-actions">${actions.join('')}</div></td>
-              </tr>`;
+                <td><span class="muted-sm">${expanded ? 'Hide' : 'View'} accounts</span></td>
+                <td class="money">${esc(signedUsd(group.totalBalanceCents || 0))}</td>
+                <td>—</td>
+                <td>—</td>
+                <td>—</td>
+              </tr>
+              ${(group.accounts || []).map((a) => accountRowHtml(a, true)).join('')}`;
           }).join('')}
         </tbody>
       </table>`;
+    // Hide collapsed linked accounts without losing the rows.
+    els.accountsTable.querySelectorAll('.account-child-row').forEach((row) => {
+      const groupRow = row.previousElementSibling;
+      let head = row.previousElementSibling;
+      while (head && !head.classList.contains('account-group-row')) head = head.previousElementSibling;
+      const open = head && head.getAttribute('aria-expanded') === 'true';
+      row.hidden = !open;
+    });
   }
 
   async function loadCards() {
@@ -846,6 +964,57 @@
       if (state.view === 'overview') await loadOverview();
     } catch (err) {
       formError(err.message || 'Could not save the account.');
+      button.disabled = false;
+    }
+  }
+
+  function autoFillForm(account) {
+    openModal({
+      kicker: 'Auto-fill history',
+      title: `${account.name} ••${account.last4}`,
+      body: `
+        <form class="form" data-form="autofill" novalidate>
+          <input type="hidden" name="id" value="${account.id}">
+          <p class="fine">Populate realistic backdated transactions rounded across the period you choose, plus cards, savings accounts and active investment plans where applicable.</p>
+          <label class="field">
+            <span>Date range</span>
+            <select name="years" required>
+              <option value="1">Last year</option>
+              <option value="3">Last 3 years</option>
+              <option value="5">Last 5 years</option>
+              <option value="10">Last 10 years</option>
+            </select>
+          </label>
+          <p class="form-error" role="alert" hidden></p>
+          <div class="form-actions">
+            <button class="btn btn--ghost" type="button" data-action="modal-close">Cancel</button>
+            <button class="btn btn--primary" type="submit">Auto-fill account</button>
+          </div>
+        </form>`,
+    });
+  }
+
+  async function submitAutoFill(form) {
+    clearFormError();
+    const data = Object.fromEntries(new FormData(form).entries());
+    const years = Number(data.years);
+    if (![1, 3, 5, 10].includes(years)) {
+      formError('Choose a date range of 1, 3, 5 or 10 years.');
+      return;
+    }
+    const button = form.querySelector('[type="submit"]');
+    button.disabled = true;
+    try {
+      const result = await api(`/api/admin/accounts/${data.id}/auto-fill`, {
+        method: 'POST',
+        body: { years },
+      });
+      closeModal();
+      toast(`Auto-filled ${result.transactionsCreated || 0} transactions${result.cardsCreated ? `, ${result.cardsCreated} card(s)` : ''}${result.accountsCreated ? `, ${result.accountsCreated} account(s)` : ''}${result.plansCreated ? `, ${result.plansCreated} active plan(s)` : ''}.`);
+      await loadAccounts();
+      if (state.view === 'overview') await loadOverview();
+    } catch (err) {
+      formError(err.message || 'Could not auto-fill this account.');
       button.disabled = false;
     }
   }
@@ -1590,6 +1759,557 @@
     }
   }
 
+  // ------------------------------------------------------------- investments
+
+  const PLAN_ACCENTS = [
+    { value: 'emerald', label: 'Emerald' },
+    { value: 'navy', label: 'Navy' },
+    { value: 'blue', label: 'Blue' },
+    { value: 'violet', label: 'Violet' },
+    { value: 'amber', label: 'Amber' },
+    { value: 'slate', label: 'Slate' },
+  ];
+
+  const PLAN_ICONS = [
+    { value: 'trend', label: 'Trend' },
+    { value: 'building', label: 'Building' },
+    { value: 'chart', label: 'Chart' },
+    { value: 'coins', label: 'Coins' },
+    { value: 'pie', label: 'Pie' },
+    { value: 'sparkle', label: 'Sparkle' },
+  ];
+
+  function investmentPill(status) {
+    if (status === 'active' || status === 'matured' || status === 'completed') return 'active';
+    if (status === 'declined' || status === 'cancelled') return 'suspended';
+    return 'pending';
+  }
+
+  function findInvestment(id) {
+    return state.investments.find((item) => String(item.id) === String(id)) || null;
+  }
+
+  function findInvestmentTransfer(id) {
+    return state.investmentTransfers.find((item) => String(item.id) === String(id)) || null;
+  }
+
+  function findInvestmentPlan(id) {
+    return state.investmentPlans.find((item) => String(item.id) === String(id)) || null;
+  }
+
+  async function loadInvestments() {
+    const data = await api('/api/admin/investments');
+    state.investments = data.investments || [];
+    renderInvestments();
+  }
+
+  function renderInvestments() {
+    const rows = state.investments;
+    if (!rows.length) {
+      els.investmentList.innerHTML = '<p class="table-empty">No investment requests yet.</p>';
+      return;
+    }
+    els.investmentList.innerHTML = `
+      <table class="data">
+        <thead>
+          <tr><th>Customer</th><th>Plan</th><th>Invest</th><th>Payout</th><th>Term</th><th>Status</th><th>Timeline</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          ${rows.map((item) => {
+            const canRelease = item.status === 'active' && item.maturesAt
+              && Date.parse(item.maturesAt) <= Date.now();
+            let timeline = `<div>Submitted ${esc(dateTime(item.createdAt))}</div>`;
+            if (item.status === 'active') {
+              timeline = `${item.startedAt ? `<div>Started ${esc(dateTime(item.startedAt))}</div>` : ''}
+                <div class="cell-entity__meta">Matures ${esc(dateTime(item.maturesAt))}</div>`;
+            } else if (item.status === 'matured') {
+              timeline = `${item.startedAt ? `<div>Started ${esc(dateTime(item.startedAt))}</div>` : ''}
+                <div class="cell-entity__meta">Cleared ${esc(dateTime(item.maturedAt))}</div>`;
+            } else if (item.status === 'declined' || item.status === 'cancelled') {
+              timeline = `<div>Submitted ${esc(dateTime(item.createdAt))}</div>
+                <div class="cell-entity__meta">Closed ${esc(dateTime(item.decidedAt))}</div>`;
+            }
+            const actions = [];
+            if (item.status === 'pending') {
+              actions.push(`<button type="button" data-action="investment-decide" data-id="${item.id}" data-decision="approve">Activate</button>`);
+              actions.push(`<button type="button" class="is-danger" data-action="investment-decide" data-id="${item.id}" data-decision="decline">Decline</button>`);
+            } else if (item.status === 'active') {
+              if (canRelease) {
+                actions.push(`<button type="button" data-action="investment-payout" data-id="${item.id}">Release payout</button>`);
+              } else {
+                actions.push(`<span class="cell-entity__meta">Matures ${esc(shortDate(item.maturesAt))}</span>`);
+              }
+            }
+            return `
+              <tr>
+                <td>
+                  <div class="cell-entity">
+                    <span class="entity-mark">${esc(initials(item.ownerName))}</span>
+                    <span class="cell-entity__main">
+                      <span class="cell-entity__name">${esc(item.ownerName)}</span>
+                      <span class="cell-entity__meta">${esc(item.ownerEmail || '')}</span>
+                    </span>
+                  </div>
+                </td>
+                <td>
+                  <strong>${esc(item.planName)}</strong>
+                  <div class="cell-entity__meta">${esc(item.reference || '')}</div>
+                </td>
+                <td class="money">${esc(usd(item.investCents))}</td>
+                <td class="money">${esc(usd(item.payoutCents))}</td>
+                <td>${esc(String(item.termDays))} days</td>
+                <td><span class="pill pill--${investmentPill(item.status)}">${esc(item.status)}</span></td>
+                <td>${timeline}</td>
+                <td><div class="row-actions">${actions.length ? actions.join('') : '—'}</div></td>
+              </tr>`;
+          }).join('')}
+        </tbody>
+      </table>`;
+  }
+
+  function decideInvestment(item, decision) {
+    if (decision !== 'approve') {
+      confirmDialog({
+        kicker: 'Investment request',
+        title: `Decline ${item.planName} · ${usd(item.investCents)}?`,
+        message: `${item.ownerName || 'The customer'} is notified that the investment was not completed. No money leaves the investment wallet.`,
+        confirmLabel: 'Decline investment',
+        danger: true,
+        onConfirm: async () => {
+          await api(`/api/admin/investments/${item.id}`, { method: 'POST', body: { action: 'decline' } });
+          toast('Investment declined.');
+          await loadInvestments();
+          if (state.view === 'overview') await loadOverview();
+        },
+      });
+      return;
+    }
+    openModal({
+      kicker: 'Investment request',
+      title: `Activate ${item.planName}?`,
+      body: `
+        <div class="confirm-copy">
+          <p><strong>${esc(item.ownerName || 'Customer')}</strong> · ${esc(item.ownerEmail || '')}</p>
+          <p>${esc(usd(item.investCents))} → ${esc(usd(item.payoutCents))} · ${esc(String(item.termDays))} days</p>
+          <p>Funds move from the customer's investment wallet into the plan. It stays active until maturity, then the payout can be released to the investment wallet.</p>
+        </div>
+        <form class="form" data-form="investment-decide" novalidate style="margin-top:14px">
+          <input type="hidden" name="id" value="${item.id}">
+          <p class="fine">Activating reserves ${esc(usd(item.investCents))} from the customer's investment wallet and sets the maturity date ${esc(String(item.termDays))} days from now.</p>
+          <p class="form-error" role="alert" hidden></p>
+          <div class="form-actions">
+            <button class="btn btn--ghost" type="button" data-action="modal-close">Cancel</button>
+            <button class="btn btn--primary" type="submit">Activate investment</button>
+          </div>
+        </form>`,
+    });
+  }
+
+  async function submitInvestmentDecision(form) {
+    clearFormError();
+    const data = Object.fromEntries(new FormData(form).entries());
+    const button = form.querySelector('[type="submit"]');
+    button.disabled = true;
+    try {
+      await api(`/api/admin/investments/${data.id}`, { method: 'POST', body: { action: 'approve' } });
+      closeModal();
+      toast('Investment activated.');
+      await loadInvestments();
+      if (state.view === 'overview') await loadOverview();
+    } catch (err) {
+      formError(err.message || 'Could not activate the investment.');
+      button.disabled = false;
+    }
+  }
+
+  function releaseInvestmentPayout(item) {
+    if (!item.maturesAt || Date.parse(item.maturesAt) > Date.now()) {
+      toast('This investment has not reached maturity yet.', true);
+      return;
+    }
+    confirmDialog({
+      kicker: 'Maturity payout',
+      title: `Release ${usd(item.payoutCents)}?`,
+      message: `${item.ownerName || 'The customer'} receives the payout in their investment wallet for the ${item.planName} plan. The investment is marked matured.`,
+      confirmLabel: 'Release payout',
+      onConfirm: async () => {
+        await api(`/api/admin/investments/${item.id}/payout`, { method: 'POST' });
+        toast('Investment payout released.');
+        await loadInvestments();
+        if (state.view === 'overview') await loadOverview();
+      },
+    });
+  }
+
+  async function loadInvestmentTransfers() {
+    const data = await api('/api/admin/investment-transfers');
+    state.investmentTransfers = data.transfers || [];
+    renderInvestmentTransfers();
+  }
+
+  function renderInvestmentTransfers() {
+    const rows = state.investmentTransfers;
+    if (!rows.length) {
+      els.investmentTransferList.innerHTML = '<p class="table-empty">No investment wallet requests yet.</p>';
+      return;
+    }
+    els.investmentTransferList.innerHTML = `
+      <table class="data">
+        <thead>
+          <tr><th>Customer</th><th>Request</th><th>Source / destination</th><th>Amount</th><th>Status</th><th>Submitted</th><th>Decided</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          ${rows.map((t) => {
+            const deposit = t.direction === 'deposit';
+            const manual = deposit && (t.accountId === null || t.accountId === undefined || !t.accountId);
+            const source = manual
+              ? `<strong>Manual bank transfer</strong>
+                 <div class="cell-entity__meta">${esc(t.senderName || 'Sender')} · ${esc(t.senderBank || 'Bank')}</div>
+                 <div class="cell-entity__meta">Ref ${esc(t.reference || '—')}</div>`
+              : `${esc(t.accountName || 'Account')}${t.accountLast4 ? ` ••${esc(t.accountLast4)}` : ''}`;
+            return `
+              <tr>
+                <td>
+                  <div class="cell-entity">
+                    <span class="entity-mark">${esc(initials(t.ownerName))}</span>
+                    <span class="cell-entity__main">
+                      <span class="cell-entity__name">${esc(t.ownerName)}</span>
+                      <span class="cell-entity__meta">${esc(t.ownerEmail || '')}</span>
+                    </span>
+                  </div>
+                </td>
+                <td><strong>${deposit ? 'Add funds' : 'Withdraw funds'}</strong>${manual ? '<span class="pill pill--pending" style="margin-left:6px">Manual</span>' : ''}</td>
+                <td>${source}</td>
+                <td class="money">${esc(usd(t.amountCents))}</td>
+                <td><span class="pill pill--${investmentPill(t.status)}">${esc(t.status)}</span></td>
+                <td>${esc(dateTime(t.createdAt))}</td>
+                <td>${esc(t.decidedAt ? dateTime(t.decidedAt) : '—')}</td>
+                <td>
+                  <div class="row-actions">
+                    ${t.status === 'pending' ? `
+                      <button type="button" data-action="investment-transfer-decide" data-id="${t.id}" data-decision="approve">Complete</button>
+                      <button type="button" class="is-danger" data-action="investment-transfer-decide" data-id="${t.id}" data-decision="decline">Decline</button>` : '—'}
+                  </div>
+                </td>
+              </tr>`;
+          }).join('')}
+        </tbody>
+      </table>`;
+  }
+
+  function decideInvestmentTransfer(transfer, decision) {
+    const deposit = transfer.direction === 'deposit';
+    const manual = deposit && (transfer.accountId === null || transfer.accountId === undefined || !transfer.accountId);
+    const label = deposit ? 'add funds' : 'withdrawal';
+    if (decision !== 'approve') {
+      confirmDialog({
+        kicker: 'Wallet request',
+        title: `Decline ${usd(transfer.amountCents)} ${label}?`,
+        message: deposit
+          ? (manual
+            ? 'The manual transfer request is closed and the customer is notified. No checking, savings or investment wallet balances change.'
+            : 'The pending account transaction is removed and the customer is notified. No money moves.')
+          : 'The held amount is released back to available wallet balance and the customer is notified.',
+        confirmLabel: 'Decline request',
+        danger: true,
+        onConfirm: async () => {
+          await api(`/api/admin/investment-transfers/${transfer.id}`, { method: 'POST', body: { action: 'decline' } });
+          toast('Wallet request declined.');
+          await loadInvestmentTransfers();
+          if (state.view === 'overview') await loadOverview();
+        },
+      });
+      return;
+    }
+    confirmDialog({
+      kicker: 'Wallet request',
+      title: `Complete ${usd(transfer.amountCents)} ${label}?`,
+      message: deposit
+        ? (manual
+          ? `The investment wallet for ${transfer.ownerName || 'the customer'} is credited ${usd(transfer.amountCents)} from the manual bank transfer (${transfer.reference || 'no ref'}). Checking and savings accounts are not debited.`
+          : `${transfer.ownerName || 'The customer'}'s account ${transfer.accountName || ''} ••${transfer.accountLast4 || ''} is debited ${usd(transfer.amountCents)} and the investment wallet is credited.`)
+        : `${transfer.ownerName || 'The customer'}'s investment wallet is debited ${usd(transfer.amountCents)} and account ${transfer.accountName || ''} ••${transfer.accountLast4 || ''} is credited.`,
+      confirmLabel: 'Complete request',
+      onConfirm: async () => {
+        await api(`/api/admin/investment-transfers/${transfer.id}`, { method: 'POST', body: { action: 'approve' } });
+        toast('Wallet request completed.');
+        await loadInvestmentTransfers();
+        if (state.view === 'overview') await loadOverview();
+      },
+    });
+  }
+
+  async function loadFundingDetails() {
+    const data = await api('/api/admin/investment-funding-details');
+    state.fundingDetails = data.details || null;
+    renderFundingDetails();
+  }
+
+  function renderFundingDetails() {
+    const form = els.fundingDetailsForm;
+    if (!form) return;
+    const d = state.fundingDetails || {};
+    const fields = ['bankName', 'accountHolder', 'accountNumber', 'routingNumber', 'swiftCode', 'instructions'];
+    fields.forEach((name) => {
+      const input = form.querySelector(`[name="${name}"]`);
+      if (input) input.value = d[name] || '';
+    });
+    if (els.fundingDetailsMeta) {
+      els.fundingDetailsMeta.textContent = d.updatedAt
+        ? `Last updated ${dateTime(d.updatedAt)}`
+        : 'These bank details are shown to customers in Add funds.';
+    }
+    const error = form.querySelector('.form-error');
+    if (error) error.hidden = true;
+  }
+
+  async function submitFundingDetails(form) {
+    clearFormError();
+    const data = Object.fromEntries(new FormData(form).entries());
+    const required = ['bankName', 'accountHolder', 'accountNumber', 'routingNumber'];
+    for (const key of required) {
+      if (!String(data[key] || '').trim()) {
+        setInlineError(form, 'Complete the bank, account holder, account number and routing number.');
+        return;
+      }
+    }
+    const button = form.querySelector('[type="submit"]');
+    button.disabled = true;
+    try {
+      const result = await api('/api/admin/investment-funding-details', {
+        method: 'PATCH',
+        body: {
+          bankName: data.bankName,
+          accountHolder: data.accountHolder,
+          accountNumber: data.accountNumber,
+          routingNumber: data.routingNumber,
+          swiftCode: data.swiftCode || '',
+          instructions: data.instructions || '',
+        },
+      });
+      state.fundingDetails = result.details || state.fundingDetails;
+      renderFundingDetails();
+      toast('Funding details saved.');
+    } catch (err) {
+      setInlineError(form, err.message || 'Could not save funding details.');
+      button.disabled = false;
+    }
+  }
+
+  async function loadInvestmentPlans() {
+    const data = await api('/api/admin/investment-plans');
+    state.investmentPlans = data.plans || [];
+    renderInvestmentPlans();
+  }
+
+  function renderInvestmentPlans() {
+    const rows = state.investmentPlans;
+    if (!rows.length) {
+      els.investmentPlanList.innerHTML = '<p class="table-empty">No investment plans yet. Create one to offer it to customers.</p>';
+      return;
+    }
+    els.investmentPlanList.innerHTML = `
+      <table class="data">
+        <thead>
+          <tr><th>Plan</th><th>Invest</th><th>Payout</th><th>Return</th><th>Term</th><th>Accent</th><th>Icon</th><th>Order</th><th>Status</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          ${rows.map((plan) => {
+            const ratio = Number(plan.payoutCents || 0) / Math.max(1, Number(plan.investCents || 0));
+            const multiple = Number.isInteger(ratio) ? `${ratio}×` : `${ratio.toFixed(1)}×`;
+            return `
+              <tr>
+                <td>
+                  <div class="cell-entity">
+                    <span class="entity-mark investment-accent--${esc(plan.accent)}">${esc(initials(plan.name))}</span>
+                    <span class="cell-entity__main">
+                      <span class="cell-entity__name">${esc(plan.name)}</span>
+                      <span class="cell-entity__meta" style="white-space:normal">${esc(plan.tagline || '')}</span>
+                    </span>
+                  </div>
+                </td>
+                <td class="money">${esc(usd(plan.investCents))}</td>
+                <td class="money">${esc(usd(plan.payoutCents))}</td>
+                <td>${esc(multiple)}</td>
+                <td>${esc(String(plan.termDays))} days</td>
+                <td><span class="pill pill--topic">${esc(plan.accent)}</span></td>
+                <td><span class="pill pill--topic">${esc(plan.icon || 'trend')}</span></td>
+                <td>${esc(String(plan.sortOrder))}</td>
+                <td><span class="pill pill--${plan.enabled ? 'active' : 'suspended'}">${plan.enabled ? 'Enabled' : 'Disabled'}</span></td>
+                <td>
+                  <div class="row-actions">
+                    <button type="button" data-action="edit-plan" data-id="${plan.id}">Edit</button>
+                    <button type="button" data-action="toggle-plan" data-id="${plan.id}">${plan.enabled ? 'Disable' : 'Enable'}</button>
+                    <button type="button" class="is-danger" data-action="delete-plan" data-id="${plan.id}">Delete</button>
+                  </div>
+                </td>
+              </tr>`;
+          }).join('')}
+        </tbody>
+      </table>`;
+  }
+
+  function openPlanModal(plan) {
+    const p = plan || {};
+    const editing = Boolean(p.id);
+    const accentOptions = PLAN_ACCENTS.map((accent) => (
+      `<option value="${accent.value}"${(p.accent || 'emerald') === accent.value ? ' selected' : ''}>${esc(accent.label)}</option>`
+    )).join('');
+    const iconOptions = PLAN_ICONS.map((icon) => (
+      `<option value="${icon.value}"${(p.icon || 'trend') === icon.value ? ' selected' : ''}>${esc(icon.label)}</option>`
+    )).join('');
+    openModal({
+      kicker: editing ? 'Edit investment plan' : 'New investment plan',
+      title: editing ? p.name : 'Create an investment plan',
+      body: `
+        <form class="form" data-form="investment-plan" novalidate>
+          <input type="hidden" name="id" value="${editing ? p.id : ''}">
+          <label class="field">
+            <span>Plan name</span>
+            <input name="name" value="${esc(p.name || '')}" placeholder="Starter" maxlength="60" autocomplete="off" required>
+          </label>
+          <label class="field">
+            <span>Tagline</span>
+            <input name="tagline" value="${esc(p.tagline || '')}" placeholder="Short customer-facing description" maxlength="160" autocomplete="off">
+          </label>
+          <div class="form-grid">
+            <label class="field">
+              <span>Investment amount</span>
+              <div class="money-input">
+                <span aria-hidden="true">$</span>
+                <input name="invest" inputmode="decimal" value="${editing ? esc(centsToInput(p.investCents)) : ''}" placeholder="1,000.00" aria-label="Investment amount" required>
+              </div>
+            </label>
+            <label class="field">
+              <span>Total payout</span>
+              <div class="money-input">
+                <span aria-hidden="true">$</span>
+                <input name="payout" inputmode="decimal" value="${editing ? esc(centsToInput(p.payoutCents)) : ''}" placeholder="5,000.00" aria-label="Total payout" required>
+              </div>
+            </label>
+          </div>
+          <div class="form-grid">
+            <label class="field">
+              <span>Term (days)</span>
+              <input name="termDays" type="number" min="1" max="1825" step="1" value="${editing ? esc(String(p.termDays)) : '30'}" required>
+            </label>
+            <label class="field">
+              <span>Sort order</span>
+              <input name="sortOrder" type="number" min="0" max="100000" step="1" value="${editing ? esc(String(p.sortOrder)) : '100'}">
+            </label>
+          </div>
+          <div class="form-grid">
+            <label class="field">
+              <span>Accent</span>
+              <select name="accent">${accentOptions}</select>
+            </label>
+            <label class="field">
+              <span>Icon</span>
+              <select name="icon">${iconOptions}</select>
+            </label>
+            <label class="check-field" style="align-self:end">
+              <input name="enabled" type="checkbox" ${!editing || p.enabled ? 'checked' : ''}>
+              <span>Visible to customers</span>
+            </label>
+          </div>
+          <p class="fine">Customers can start this plan from their investment wallet once it is visible. Deleting a plan hides it from new requests while existing investments keep their plan name and terms.</p>
+          <p class="form-error" role="alert" hidden></p>
+          <div class="form-actions">
+            <button class="btn btn--ghost" type="button" data-action="modal-close">Cancel</button>
+            <button class="btn btn--primary" type="submit">${editing ? 'Save plan' : 'Create plan'}</button>
+          </div>
+        </form>`,
+    });
+  }
+
+  async function submitInvestmentPlan(form) {
+    clearFormError();
+    const data = Object.fromEntries(new FormData(form).entries());
+    const name = String(data.name || '').trim();
+    if (!name) return formError('Enter the plan name.');
+    const investCents = dollarsToCents(data.invest);
+    if (!investCents || investCents < 100) return formError('Enter an investment amount of at least $1.00.');
+    const payoutCents = dollarsToCents(data.payout);
+    if (!payoutCents || payoutCents < investCents) {
+      return formError('The total payout must be at least the investment amount.');
+    }
+    const termDays = Number(data.termDays);
+    if (!Number.isInteger(termDays) || termDays < 1 || termDays > 1825) {
+      return formError('Enter a term from 1 to 1825 days.');
+    }
+    const sortOrder = Number(data.sortOrder === '' ? 100 : data.sortOrder);
+    if (!Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 100000) {
+      return formError('Enter a sort order from 0 to 100000.');
+    }
+    const accent = PLAN_ACCENTS.some((item) => item.value === data.accent) ? data.accent : 'emerald';
+    const icon = PLAN_ICONS.some((item) => item.value === data.icon) ? data.icon : 'trend';
+    const enabled = form.querySelector('[name="enabled"]').checked;
+    const planId = form.dataset.planId || data.id || '';
+    const button = form.querySelector('[type="submit"]');
+    button.disabled = true;
+    try {
+      const body = {
+        name,
+        tagline: String(data.tagline || '').trim(),
+        investCents,
+        payoutCents,
+        termDays,
+        accent,
+        icon,
+        enabled,
+        sortOrder,
+      };
+      if (planId) {
+        await api(`/api/admin/investment-plans/${planId}`, { method: 'PATCH', body });
+        toast('Investment plan updated.');
+      } else {
+        await api('/api/admin/investment-plans', { method: 'POST', body });
+        toast('Investment plan created.');
+      }
+      closeModal();
+      await loadInvestmentPlans();
+    } catch (err) {
+      formError(err.message || 'Could not save the investment plan.');
+      button.disabled = false;
+    }
+  }
+
+  function toggleInvestmentPlan(plan) {
+    const next = !plan.enabled;
+    confirmDialog({
+      kicker: 'Investment plan',
+      title: `${next ? 'Enable' : 'Disable'} ${plan.name}?`,
+      message: next
+        ? 'Customers can see and start this plan again.'
+        : 'The plan is hidden from customers. Existing investments continue unchanged.',
+      confirmLabel: next ? 'Enable plan' : 'Disable plan',
+      danger: !next,
+      onConfirm: async () => {
+        await api(`/api/admin/investment-plans/${plan.id}`, {
+          method: 'PATCH',
+          body: { enabled: next },
+        });
+        toast(next ? 'Investment plan enabled.' : 'Investment plan disabled.');
+        await loadInvestmentPlans();
+      },
+    });
+  }
+
+  function deleteInvestmentPlan(plan) {
+    confirmDialog({
+      kicker: 'Delete investment plan',
+      title: `Delete ${plan.name}?`,
+      message: 'It is removed from the customer app straight away. Existing investments keep their plan name, amounts and term. This cannot be undone.',
+      confirmLabel: 'Delete plan',
+      danger: true,
+      onConfirm: async () => {
+        await api(`/api/admin/investment-plans/${plan.id}`, { method: 'DELETE' });
+        toast('Investment plan deleted.');
+        await loadInvestmentPlans();
+      },
+    });
+  }
+
   // ------------------------------------------------------------------ loans
 
   async function loadLoans() {
@@ -1705,21 +2425,28 @@
   }
 
   function supportListSignature() {
-    return JSON.stringify(
+    return JSON.stringify([
+      els.supportCategoryFilter ? els.supportCategoryFilter.value : '',
       state.support.map((t) => [
         t.id,
         t.status,
+        t.category || 'other',
+        t.subject || '',
+        t.body || '',
         (t.messages || []).length,
         t.unread || 0,
         t.typing ? Boolean(t.typing.customer) : false,
         t.reply || '',
       ]),
-    );
+    ]);
   }
 
   function ticketSignature(ticket) {
     return JSON.stringify([
-      (ticket.messages || []).map((m) => [m.author, m.body, m.createdAt, m.readAt || '']),
+      (ticket.messages || []).map((m) => [
+        m.author, m.body, m.createdAt, m.readAt || '', Boolean(m.auto),
+        m.attachment ? [m.attachment.name, m.attachment.mime, (m.attachment.dataUrl || '').length] : null,
+      ]),
       ticket.typing ? Boolean(ticket.typing.customer) : false,
     ]);
   }
@@ -1729,17 +2456,127 @@
     return seen.length ? seen[seen.length - 1].createdAt : '';
   }
 
+  function ticketAttachmentHtml(attachment) {
+    if (!attachment || !attachment.dataUrl) return '';
+    const url = esc(attachment.dataUrl);
+    const name = esc(attachment.name || 'Attachment');
+    if (String(attachment.mime || '').indexOf('image/') === 0) {
+      return `<a class="ticket-attachment ticket-attachment--image" href="${url}" target="_blank" rel="noopener"><img src="${url}" alt="${name}" loading="lazy"><span>${name}</span></a>`;
+    }
+    return `<a class="ticket-attachment ticket-attachment--file" href="${url}" download="${name}" target="_blank" rel="noopener">${name}</a>`;
+  }
+
   function ticketMessagesHtml(ticket) {
-    return (ticket.messages || []).map((m) => `
-      <li class="ticket-thread__msg ticket-thread__msg--${m.author}">
-        <span class="ticket-thread__who">${m.author === 'support' ? 'Support' : esc(ticket.ownerName)}</span>
-        <span class="ticket-thread__body">${esc(m.body)}</span>
-        <span class="ticket-thread__when">${esc(dateTime(m.createdAt))}${
-          m.author === 'support'
-            ? ` · <span class="ticket-thread__state${m.readAt ? ' is-read' : ''}">${m.readAt ? 'Seen' : 'Delivered'}</span>`
-            : ''
-        }</span>
-      </li>`).join('');
+    return (ticket.messages || []).map((m) => {
+      const support = m.author === 'support';
+      const role = support ? (m.auto ? 'Assistant' : 'Agent') : esc(ticket.ownerName);
+      const attachment = ticketAttachmentHtml(m.attachment);
+      return `
+        <li class="ticket-thread__msg ticket-thread__msg--${support ? (m.auto ? 'auto' : 'support') : 'customer'}">
+          <span class="ticket-thread__who">${role}</span>
+          <span class="ticket-thread__body">${m.body ? esc(m.body) : ''}${attachment}</span>
+          <span class="ticket-thread__when">${esc(dateTime(m.createdAt))}${
+            support
+              ? ` · <span class="ticket-thread__state${m.readAt ? ' is-read' : ''}">${m.readAt ? 'Seen' : 'Delivered'}</span>`
+              : ''
+          }</span>
+        </li>`;
+    }).join('');
+  }
+
+  async function loadSupportMacros() {
+    try {
+      const data = await api('/api/admin/support/macros');
+      state.supportMacros = data.macros || [];
+    } catch (err) {
+      // Keep existing macros if the request fails.
+    }
+    return state.supportMacros;
+  }
+
+  function macroOptionsHtml() {
+    if (!state.supportMacros.length) return '<option value="">No saved replies yet</option>';
+    return '<option value="">Insert a saved reply…</option>' + state.supportMacros.map((m) => (
+      `<option value="${m.id}">${esc(m.title)}</option>`
+    )).join('');
+  }
+
+  function ticketAttachmentPreviewHtml() {
+    const att = state.ticketAttachment;
+    if (!att) return '';
+    return `
+      <span class="ticket-attach-chip">
+        <span>${esc(att.name)}</span>
+        <button type="button" data-action="clear-ticket-attachment" aria-label="Remove attachment">×</button>
+      </span>`;
+  }
+
+  function renderTicketAttachmentPreview() {
+    const host = document.getElementById('ticketAttachPreview');
+    if (host) host.innerHTML = ticketAttachmentPreviewHtml();
+  }
+
+  function setTicketAttachment(file) {
+    if (!file) return;
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
+    if (!allowed.includes(file.type)) {
+      toast('Attach a JPEG, PNG, WebP image or PDF file.', true);
+      return;
+    }
+    if (file.size > 1500000) {
+      toast('Attachments must be smaller than 1.5 MB.', true);
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      state.ticketAttachment = { name: file.name, mime: file.type, dataUrl: String(reader.result || '') };
+      renderTicketAttachmentPreview();
+    };
+    reader.onerror = () => toast('The attachment could not be read.', true);
+    reader.readAsDataURL(file);
+  }
+
+  function openMacrosModal() {
+    openModal({
+      kicker: 'Saved replies',
+      title: 'Manage reply macros',
+      body: '<p class="table-empty">Loading saved replies…</p>',
+    });
+    loadSupportMacros().then(() => renderMacrosModal()).catch((err) => formError(err.message || 'Could not load saved replies.'));
+  }
+
+  function renderMacrosModal(editMacro = null) {
+    const macros = state.supportMacros || [];
+    els.modalBody.innerHTML = `
+      <div class="macro-list">
+        ${macros.length ? macros.map((m) => `
+          <div class="macro-row">
+            <div class="macro-row__main">
+              <strong>${esc(m.title)}</strong>
+              <span>${esc(m.body)}</span>
+            </div>
+            <div class="row-actions">
+              <button type="button" data-action="macro-edit" data-id="${m.id}">Edit</button>
+              <button type="button" class="is-danger" data-action="macro-delete" data-id="${m.id}">Delete</button>
+            </div>
+          </div>`).join('') : '<p class="table-empty">No saved replies yet. Add one below.</p>'}
+      </div>
+      <form class="form" data-form="macro" novalidate style="margin-top:16px">
+        <input type="hidden" name="id" value="${editMacro ? editMacro.id : ''}">
+        <label class="field">
+          <span>Title</span>
+          <input name="title" maxlength="80" value="${editMacro ? esc(editMacro.title) : ''}" placeholder="Greeting" required>
+        </label>
+        <label class="field">
+          <span>Reply text</span>
+          <textarea name="body" rows="3" maxlength="1200" placeholder="Hi there — thanks for reaching out…" required>${editMacro ? esc(editMacro.body) : ''}</textarea>
+        </label>
+        <p class="form-error" role="alert" hidden></p>
+        <div class="form-actions">
+          ${editMacro ? '<button class="btn btn--ghost" type="button" data-action="manage-macros">Cancel edit</button>' : ''}
+          <button class="btn btn--primary" type="submit">${editMacro ? 'Update saved reply' : 'Add saved reply'}</button>
+        </div>
+      </form>`;
   }
 
   function updateTicketModal() {
@@ -1784,71 +2621,106 @@
   }
 
   function renderSupport() {
-    const rows = state.support;
+    const all = state.support;
+    const filter = els.supportCategoryFilter ? els.supportCategoryFilter.value : '';
+    const rows = filter ? all.filter((t) => (t.category || 'other') === filter) : all;
     const signature = supportListSignature();
     if (signature === state.supportListSig) return;
     state.supportListSig = signature;
+    if (els.supportSummary) {
+      els.supportSummary.textContent = all.length
+        ? `${rows.length} of ${all.length} conversation${all.length === 1 ? '' : 's'} · ${state.supportUnread} unread`
+        : 'No conversations';
+    }
     if (!rows.length) {
-      els.supportList.innerHTML = '<p class="table-empty">No support requests.</p>';
+      els.supportList.innerHTML = `<p class="table-empty">${
+        all.length ? 'No conversations in this topic.' : 'No support requests.'
+      }</p>`;
       return;
     }
     els.supportList.innerHTML = `
-      <table class="data">
+      <table class="data support-inbox-table">
         <thead>
-          <tr><th>Customer</th><th>Request</th><th>Status</th><th>Received</th><th>Actions</th></tr>
+          <tr><th>Customer</th><th>Request</th><th>Topic</th><th>Status</th><th>Received</th><th>Actions</th></tr>
         </thead>
         <tbody>
-          ${rows.map((t) => `
-            <tr data-action="reply-ticket" data-id="${t.id}" title="Open the conversation" style="cursor:pointer">
+          ${rows.map((t) => {
+            const last = (t.messages || [])[(t.messages || []).length - 1];
+            return `
+            <tr class="${t.unread ? 'is-unread' : ''}" data-action="reply-ticket" data-id="${t.id}" title="Open the conversation" style="cursor:pointer">
               <td>
                 <div class="cell-entity">
                   <span class="entity-mark">${esc(initials(t.ownerName))}</span>
                   <span class="cell-entity__main">
-                    <span class="cell-entity__name">${esc(t.ownerName)}</span>
+                    <span class="cell-entity__name">${esc(t.ownerName)}${t.unread ? ` <span class="unread-badge">${t.unread}</span>` : ''}</span>
                     <span class="cell-entity__meta">${esc(t.ownerEmail || '')}</span>
                   </span>
                 </div>
               </td>
-              <td style="max-width:380px">
+              <td style="max-width:340px">
                 <strong>${esc(t.subject)}</strong>
-                <div class="cell-entity__meta" style="white-space:normal">${esc(t.body)}</div>
-                <div class="cell-entity__meta">${(t.messages || []).length} message${(t.messages || []).length === 1 ? '' : 's'}${t.unread ? ` · <strong>${t.unread} new</strong>` : ''}${t.typing && t.typing.customer ? ' · typing…' : ''}${t.reply ? ` · last reply: ${esc(t.reply)}` : ''}</div>
+                <div class="cell-entity__meta" style="white-space:normal">${esc((last && last.body) || t.body)}</div>
+                <div class="cell-entity__meta">${(t.messages || []).length} message${(t.messages || []).length === 1 ? '' : 's'}${t.unread ? ` · <strong>${t.unread} new</strong>` : ''}${t.humanRequested ? ' · specialist requested' : ''}${t.typing && t.typing.customer ? ' · typing…' : ''}${last && last.attachment ? ' · attachment' : ''}${t.reply ? ` · last reply: ${esc(t.reply)}` : ''}</div>
               </td>
+              <td><span class="pill pill--topic">${esc(topicLabel(t.category))}</span></td>
               <td><span class="pill pill--${t.status === 'closed' ? 'suspended' : t.status === 'answered' ? 'active' : 'pending'}">${esc(t.status)}</span></td>
               <td>${esc(dateTime(t.createdAt))}</td>
               <td>
                 <div class="row-actions">
-                  <button type="button" data-action="reply-ticket" data-id="${t.id}">${t.reply ? 'Reply again' : 'Reply'}</button>
+                  <button type="button" data-action="reply-ticket" data-id="${t.id}">${t.reply ? 'Open chat' : 'Reply'}</button>
                   ${t.status !== 'closed' ? `<button type="button" class="is-danger" data-action="close-ticket" data-id="${t.id}">Close</button>` : '—'}
                 </div>
               </td>
-            </tr>`).join('')}
+            </tr>`;
+          }).join('')}
         </tbody>
       </table>`;
   }
 
-  function replyTicket(ticket) {
+  async function replyTicket(ticket) {
     state.openTicketId = ticket.id;
+    state.ticketAttachment = null;
+    await loadSupportMacros();
     openModal({
       kicker: 'Support reply',
       title: ticket.subject,
+      wide: true,
       focus: 'textarea[name="reply"]',
       body: `
-        <div class="confirm-copy">
-          <strong>${esc(ticket.ownerName)}</strong> · ${esc(ticket.ownerEmail || '')}
+        <div class="confirm-copy ticket-meta">
+          <span><strong>${esc(ticket.ownerName)}</strong> · ${esc(ticket.ownerEmail || '')}</span>
+          <span class="ticket-meta__tags">
+            ${ticket.humanRequested ? '<span class="pill pill--pending">Specialist requested</span>' : ''}
+            <span class="pill pill--topic">${esc(topicLabel(ticket.category))}</span>
+          </span>
         </div>
-        <ol class="ticket-thread" id="ticketThread" data-signature="${esc(ticketSignature(ticket))}">
+        <ol class="ticket-thread ticket-thread--chat" id="ticketThread" data-signature="${esc(ticketSignature(ticket))}">
           ${ticketMessagesHtml(ticket)}
         </ol>
         <p class="ticket-typing" id="ticketTyping" hidden>
           <span class="ticket-dots" aria-hidden="true"><i></i><i></i><i></i></span> Customer is typing…
         </p>
-        <form class="form" data-form="ticket" novalidate style="margin-top:14px">
+        <form class="form ticket-reply-form" data-form="ticket" novalidate style="margin-top:14px">
           <input type="hidden" name="id" value="${ticket.id}">
+          <div class="ticket-reply-tools">
+            <label class="field field--inline">
+              <span>Saved reply</span>
+              <select id="ticketMacroPick">${macroOptionsHtml()}</select>
+            </label>
+            <button class="btn btn--ghost btn--sm" type="button" data-action="manage-macros">Manage saved replies</button>
+          </div>
           <label class="field">
             <span>Reply</span>
-            <textarea name="reply" rows="4" required maxlength="2000" placeholder="Write a reply to the customer"></textarea>
+            <textarea name="reply" rows="4" maxlength="2000" placeholder="Write a reply to the customer"></textarea>
           </label>
+          <div class="ticket-attach-row">
+            <label class="ticket-attach-btn" for="ticketAttachment">
+              <svg class="icon" aria-hidden="true"><use href="#a-camera"/></svg>
+              Attach image or PDF
+              <input id="ticketAttachment" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" hidden>
+            </label>
+            <span id="ticketAttachPreview"></span>
+          </div>
           <p class="form-error" role="alert" hidden></p>
           <div class="form-actions">
             <button class="btn btn--ghost" type="button" data-action="modal-close">Cancel</button>
@@ -1874,8 +2746,10 @@
   async function submitTicket(form) {
     clearFormError();
     const data = Object.fromEntries(new FormData(form).entries());
-    if (!String(data.reply || '').trim()) {
-      formError('Write a reply before sending.');
+    const reply = String(data.reply || '').trim();
+    const attachment = state.ticketAttachment;
+    if (!reply && !attachment) {
+      formError('Write a reply or attach a file before sending.');
       return;
     }
     const button = form.querySelector('[type="submit"]');
@@ -1883,10 +2757,15 @@
     try {
       const ticket = state.support.find((item) => String(item.id) === String(data.id));
       const through = latestCustomerMessageAt(ticket);
+      const payload = { reply, status: 'answered', ...(through ? { through } : {}) };
+      if (attachment) {
+        payload.attachment = { name: attachment.name, mime: attachment.mime, data: attachment.dataUrl };
+      }
       await api(`/api/admin/support/${data.id}/reply`, {
         method: 'POST',
-        body: { reply: data.reply, status: 'answered', ...(through ? { through } : {}) },
+        body: payload,
       });
+      state.ticketAttachment = null;
       closeModal();
       toast('Reply sent to the customer.');
       await loadSupport();
@@ -1894,6 +2773,49 @@
       formError(err.message || 'The reply could not be sent.');
       button.disabled = false;
     }
+  }
+
+  async function submitMacro(form) {
+    const data = Object.fromEntries(new FormData(form).entries());
+    const title = String(data.title || '').trim();
+    const body = String(data.body || '').trim();
+    if (!title || !body) {
+      setInlineError(form, 'Add a title and reply text for the saved reply.');
+      return;
+    }
+    const button = form.querySelector('[type="submit"]');
+    button.disabled = true;
+    try {
+      if (data.id) {
+        await api(`/api/admin/support/macros/${data.id}`, { method: 'PATCH', body: { title, body } });
+        toast('Saved reply updated.');
+      } else {
+        await api('/api/admin/support/macros', { method: 'POST', body: { title, body } });
+        toast('Saved reply added.');
+      }
+      await loadSupportMacros();
+      renderMacrosModal();
+    } catch (err) {
+      setInlineError(form, err.message || 'Could not save the reply.');
+      button.disabled = false;
+    }
+  }
+
+  function deleteMacro(macro) {
+    confirmDialog({
+      kicker: 'Saved replies',
+      title: `Delete “${macro.title}”?`,
+      message: 'This saved reply will no longer be available in the reply composer.',
+      confirmLabel: 'Delete saved reply',
+      danger: true,
+      onConfirm: async () => {
+        await api(`/api/admin/support/macros/${macro.id}`, { method: 'DELETE' });
+        await loadSupportMacros();
+        toast('Saved reply deleted.');
+        openMacrosModal();
+        return 'keep-open';
+      },
+    });
   }
 
   function closeTicket(ticket) {
@@ -1910,6 +2832,371 @@
         });
         toast('Ticket closed.');
         await loadSupport();
+      },
+    });
+  }
+
+  // --------------------------------------------------------------- security
+
+  function recoveryPill(recovery) {
+    const total = Number((recovery && recovery.total) || 0);
+    const remaining = Number((recovery && recovery.remaining) || 0);
+    if (!total) return { label: 'Not generated', cls: 'pill--suspended' };
+    if (!remaining) return { label: 'No codes left', cls: 'pill--suspended' };
+    if (remaining <= 2) return { label: `${remaining} left`, cls: 'pill--pending' };
+    return { label: `${remaining} of ${total} left`, cls: 'pill--active' };
+  }
+
+  function renderSecurity() {
+    const recovery = state.security || { total: 0, remaining: 0, used: 0, generatedAt: null, lastUsedAt: null };
+    const total = Number(recovery.total || 0);
+    const remaining = Number(recovery.remaining || 0);
+    const used = Number(recovery.used || 0);
+    if (els.recoveryHealth) {
+      const pill = recoveryPill(recovery);
+      els.recoveryHealth.className = `pill ${pill.cls}`;
+      els.recoveryHealth.textContent = pill.label;
+    }
+    if (!els.securitySummary) return;
+    let summary;
+    if (!total) summary = 'No recovery codes exist yet. Generate a set so you can reset the admin password without email.';
+    else if (!remaining) summary = 'All recovery codes have been used. Generate a new set now so you are not locked out.';
+    else summary = `${remaining} of ${total} single-use recovery codes remain. Each code resets the admin password once.`;
+    const dots = total
+      ? Array.from({ length: total }, (_, index) => `<i class="${index < remaining ? 'is-live' : ''}"></i>`).join('')
+      : '';
+    els.securitySummary.innerHTML = `
+      <p class="security-lede">${esc(summary)}</p>
+      ${total ? `<div class="recovery-meter" aria-hidden="true">${dots}</div>` : ''}
+      <dl class="security-facts">
+        <div><dt>Codes generated</dt><dd>${total ? `${used} used · ${remaining} ready` : '—'}</dd></div>
+        <div><dt>Last generated</dt><dd>${esc(recovery.generatedAt ? dateTime(recovery.generatedAt) : 'Not generated')}</dd></div>
+        <div><dt>Last used</dt><dd>${esc(recovery.lastUsedAt ? dateTime(recovery.lastUsedAt) : 'Never')}</dd></div>
+        <div><dt>Storage</dt><dd>Hashed at rest · shown once</dd></div>
+      </dl>`;
+  }
+
+  async function loadSecurity() {
+    const data = await api('/api/admin/security');
+    state.security = data.recovery || null;
+    renderSecurity();
+  }
+
+  async function submitRecovery(form) {
+    setInlineError(form, '');
+    const data = Object.fromEntries(new FormData(form).entries());
+    const password = String(data.password || '');
+    if (!password) {
+      setInlineError(form, 'Enter your current admin password.');
+      const field = form.querySelector('[name="password"]');
+      if (field) field.focus();
+      return;
+    }
+    const button = form.querySelector('[type="submit"]');
+    const label = button ? button.textContent : '';
+    if (button) {
+      button.disabled = true;
+      button.textContent = 'Generating…';
+    }
+    try {
+      const result = await api('/api/admin/security/recovery-codes', {
+        method: 'POST',
+        body: { password },
+      });
+      form.reset();
+      state.security = result.recovery || state.security;
+      renderSecurity();
+      toast('New recovery codes generated. Save them now.');
+      showRecoveryCodes(result.recoveryCodes || []);
+    } catch (err) {
+      setInlineError(form, err.message || 'Could not generate new recovery codes.');
+      const field = form.querySelector('[name="password"]');
+      if (field) {
+        field.focus();
+        field.select();
+      }
+    } finally {
+      if (button) {
+        button.disabled = false;
+        button.textContent = label;
+      }
+    }
+  }
+
+  function showRecoveryCodes(codes) {
+    recoveryModalCodes = Array.isArray(codes) ? codes.slice() : [];
+    if (!recoveryModalCodes.length) return;
+    openModal({
+      kicker: 'New recovery codes',
+      title: 'Save these codes now',
+      body: `
+        <p class="confirm-copy">These ${recoveryModalCodes.length} single-use codes are shown once. Every previous code has been disabled. Keep them somewhere safe.</p>
+        <ol class="recovery-code-list" id="recoveryCodeList">
+          ${recoveryModalCodes.map((code) => `<li><code>${esc(code)}</code></li>`).join('')}
+        </ol>
+        <p class="recovery-notice" id="recoveryModalNotice" role="status" hidden></p>
+        <div class="form-actions" style="margin-top:14px;flex-wrap:wrap">
+          <button class="btn btn--ghost" type="button" data-recovery-copy>Copy codes</button>
+          <button class="btn btn--ghost" type="button" data-recovery-download>Download .txt</button>
+          <button class="btn btn--primary" type="button" data-action="modal-close">Done</button>
+        </div>`,
+    });
+  }
+
+  function recoveryNotice(message) {
+    const box = document.getElementById('recoveryModalNotice');
+    if (!box) return;
+    box.textContent = message || '';
+    box.hidden = !message;
+  }
+
+  async function copyRecoveryCodes() {
+    if (!recoveryModalCodes.length) return;
+    const text = recoveryModalCodes.join('\n');
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const area = document.createElement('textarea');
+        area.value = text;
+        area.setAttribute('readonly', '');
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.appendChild(area);
+        area.select();
+        document.execCommand('copy');
+        area.remove();
+      }
+      recoveryNotice('Recovery codes copied.');
+    } catch (err) {
+      recoveryNotice('Could not copy automatically. Select the codes and copy them manually.');
+    }
+  }
+
+  function downloadRecoveryCodes() {
+    if (!recoveryModalCodes.length) return;
+    const content = [
+      'Futurebank admin recovery codes',
+      'Each code can be used once to reset the admin password.',
+      'Keep these codes somewhere safe.',
+      '',
+      ...recoveryModalCodes,
+      '',
+    ].join('\n');
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'futurebank-admin-recovery-codes.txt';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    recoveryNotice('Recovery codes downloaded.');
+  }
+
+  // ------------------------------------------------------------------- faqs
+
+  function findFaq(id) {
+    return state.faqs.find((item) => String(item.id) === String(id)) || null;
+  }
+
+  async function loadFaqs() {
+    const data = await api('/api/admin/faqs');
+    state.faqs = data.faqs || [];
+    renderFaqs();
+  }
+
+  function renderFaqs() {
+    const filter = els.faqCategoryFilter ? els.faqCategoryFilter.value : '';
+    const rows = filter ? state.faqs.filter((f) => (f.category || 'other') === filter) : state.faqs;
+    if (!rows.length) {
+      els.faqList.innerHTML = `<p class="table-empty">${
+        state.faqs.length
+          ? 'No FAQs in this topic.'
+          : 'No FAQs yet. Add one to show it in the customer Service Centre.'
+      }</p>`;
+      return;
+    }
+    els.faqList.innerHTML = `
+      <table class="data">
+        <thead>
+          <tr><th>Question</th><th>Topic</th><th>Order</th><th>Status</th><th>Updated</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          ${rows.map((f) => {
+            const en = (f.translations && f.translations.en) || {};
+            return `
+              <tr data-action="edit-faq" data-id="${f.id}" title="Edit this FAQ" style="cursor:pointer">
+                <td style="max-width:420px">
+                  <strong>${esc(en.q || '(missing English question)')}</strong>
+                  <div class="cell-entity__meta" style="white-space:normal">${esc(en.a || '')}</div>
+                </td>
+                <td><span class="pill pill--topic">${esc(topicLabel(f.category))}</span></td>
+                <td>${esc(f.sortOrder)}</td>
+                <td>
+                  <span class="pill ${f.enabled ? 'pill--active' : 'pill--suspended'}">${f.enabled ? 'Visible' : 'Hidden'}</span>
+                  ${f.popular ? '<span class="pill pill--pending">Popular</span>' : ''}
+                </td>
+                <td>${esc(shortDate(f.updatedAt))}</td>
+                <td>
+                  <div class="row-actions">
+                    <button type="button" data-action="edit-faq" data-id="${f.id}">Edit</button>
+                    <button type="button" class="is-danger" data-action="delete-faq" data-id="${f.id}">Delete</button>
+                  </div>
+                </td>
+              </tr>`;
+          }).join('')}
+        </tbody>
+      </table>`;
+  }
+
+  function openFaqModal(faq) {
+    const editing = Boolean(faq);
+    const tr = (faq && faq.translations) || {};
+    const langBlocks = FAQ_LANGUAGES.map(({ code, label }) => {
+      const entry = tr[code] || {};
+      return `
+        <details class="faq-lang" data-faq-lang="${code}" ${code === 'en' ? 'open' : ''}>
+          <summary>
+            <span class="faq-lang__code">${esc(code.toUpperCase())}</span>
+            <span class="faq-lang__name">${esc(label)}</span>
+            <span class="faq-lang__preview">${esc(entry.q || 'Not written yet')}</span>
+          </summary>
+          <div class="faq-lang__fields">
+            <label class="field">
+              <span>Question (${esc(label)})</span>
+              <input name="q_${code}" data-faq-q value="${esc(entry.q || '')}" maxlength="180" placeholder="Question shown to customers" required>
+            </label>
+            <label class="field">
+              <span>Answer (${esc(label)})</span>
+              <textarea name="a_${code}" data-faq-a rows="3" maxlength="2400" placeholder="Answer shown to customers" required>${esc(entry.a || '')}</textarea>
+            </label>
+          </div>
+        </details>`;
+    }).join('');
+    openModal({
+      kicker: editing ? 'Edit FAQ' : 'New FAQ',
+      title: editing ? ((tr.en && tr.en.q) || 'Edit FAQ') : 'Add a help centre FAQ',
+      wide: true,
+      focus: 'input[name="q_en"]',
+      body: `
+        <form class="form" data-form="faq" data-faq-id="${editing ? faq.id : ''}" novalidate>
+          <div class="faq-meta-grid">
+            <label class="field">
+              <span>Topic</span>
+              <select name="category">
+                ${Object.keys(SUPPORT_TOPIC_LABELS).map((key) => `
+                  <option value="${key}" ${(faq ? faq.category : 'other') === key ? 'selected' : ''}>${esc(topicLabel(key))}</option>
+                `).join('')}
+              </select>
+            </label>
+            <label class="field">
+              <span>Sort order</span>
+              <input name="sortOrder" type="number" min="0" max="9999" step="1" value="${esc(faq ? faq.sortOrder : 100)}">
+            </label>
+            <label class="check-field">
+              <input name="popular" type="checkbox" ${faq && faq.popular ? 'checked' : ''}>
+              <span>Show in popular answers</span>
+            </label>
+            <label class="check-field">
+              <input name="enabled" type="checkbox" ${!faq || faq.enabled ? 'checked' : ''}>
+              <span>Visible in the Service Centre</span>
+            </label>
+          </div>
+          <div class="faq-langs">
+            ${langBlocks}
+          </div>
+          <p class="form-error" role="alert" hidden></p>
+          <div class="form-actions">
+            <button class="btn btn--ghost" type="button" data-action="modal-close">Cancel</button>
+            <button class="btn btn--primary" type="submit">${editing ? 'Save changes' : 'Add FAQ'}</button>
+          </div>
+        </form>`,
+    });
+  }
+
+  async function submitFaq(form) {
+    const errBox = form.querySelector('.form-error');
+    const showError = (message) => {
+      if (!errBox) return;
+      errBox.textContent = message;
+      errBox.hidden = false;
+    };
+    if (errBox) errBox.hidden = true;
+
+    const category = form.querySelector('[name="category"]').value;
+    if (!Object.prototype.hasOwnProperty.call(SUPPORT_TOPIC_LABELS, category)) {
+      showError('Choose a topic.');
+      return;
+    }
+    const orderField = form.querySelector('[name="sortOrder"]');
+    const rawOrder = String(orderField.value || '').trim();
+    const sortOrder = rawOrder === '' ? 100 : Number(rawOrder);
+    if (!Number.isInteger(sortOrder) || sortOrder < 0 || sortOrder > 9999) {
+      showError('Enter a sort order from 0 to 9999.');
+      orderField.focus();
+      return;
+    }
+    const popular = form.querySelector('[name="popular"]').checked;
+    const enabled = form.querySelector('[name="enabled"]').checked;
+
+    const translations = {};
+    for (const { code, label } of FAQ_LANGUAGES) {
+      const block = form.querySelector(`[data-faq-lang="${code}"]`);
+      const qField = block.querySelector('[data-faq-q]');
+      const aField = block.querySelector('[data-faq-a]');
+      const q = qField.value.trim();
+      const a = aField.value.trim();
+      if (!q || !a) {
+        if (block.tagName === 'DETAILS') block.open = true;
+        showError(`Add the question and answer in ${label}.`);
+        const target = !q ? qField : aField;
+        if (target) target.focus();
+        return;
+      }
+      translations[code] = { q, a };
+    }
+
+    const faqId = form.dataset.faqId || '';
+    const button = form.querySelector('[type="submit"]');
+    const label = button ? button.textContent : '';
+    if (button) {
+      button.disabled = true;
+      button.textContent = 'Saving…';
+    }
+    try {
+      const body = { category, popular, sortOrder, enabled, translations };
+      if (faqId) {
+        await api(`/api/admin/faqs/${faqId}`, { method: 'PATCH', body });
+        toast('FAQ updated.');
+      } else {
+        await api('/api/admin/faqs', { method: 'POST', body });
+        toast('FAQ added.');
+      }
+      closeModal();
+      await loadFaqs().catch(() => toast('FAQ saved, but the list could not be refreshed.', true));
+    } catch (err) {
+      showError(err.message || 'Could not save the FAQ.');
+      if (button) {
+        button.disabled = false;
+        button.textContent = label;
+      }
+    }
+  }
+
+  function deleteFaq(faq) {
+    const title = (faq.translations && faq.translations.en && faq.translations.en.q) || 'this FAQ';
+    confirmDialog({
+      kicker: 'Delete FAQ',
+      title: `Delete “${title}”?`,
+      message: 'It is removed from the customer Service Centre straight away. This cannot be undone.',
+      confirmLabel: 'Delete FAQ',
+      danger: true,
+      onConfirm: async () => {
+        await api(`/api/admin/faqs/${faq.id}`, { method: 'DELETE' });
+        toast('FAQ deleted.');
+        await loadFaqs();
       },
     });
   }
@@ -2054,12 +3341,32 @@
       return;
     }
 
+    const recoveryCopy = target.closest('[data-recovery-copy]');
+    if (recoveryCopy) {
+      copyRecoveryCodes();
+      return;
+    }
+
+    const recoveryDownload = target.closest('[data-recovery-download]');
+    if (recoveryDownload) {
+      downloadRecoveryCodes();
+      return;
+    }
+
     const action = target.closest('[data-action]');
     if (!action) return;
     const id = action.dataset.id;
     const kind = action.dataset.action;
 
-    if (kind === 'new-customer') {
+    if (kind === 'new-faq') {
+      openFaqModal(null);
+    } else if (kind === 'edit-faq') {
+      const faq = findFaq(id);
+      if (faq) openFaqModal(faq);
+    } else if (kind === 'delete-faq') {
+      const faq = findFaq(id);
+      if (faq) deleteFaq(faq);
+    } else if (kind === 'new-customer') {
       openModal({ kicker: 'New customer', title: 'Create a customer login', body: customerForm(null) });
     } else if (kind === 'edit-customer') {
       const customer = findCustomer(id);
@@ -2119,12 +3426,51 @@
     } else if (kind === 'loan-decide') {
       const loan = findLoan(id);
       if (loan) decideLoan(loan, action.dataset.decision);
+    } else if (kind === 'investment-decide') {
+      const investment = findInvestment(id);
+      if (investment) decideInvestment(investment, action.dataset.decision);
+    } else if (kind === 'investment-payout') {
+      const investment = findInvestment(id);
+      if (investment) releaseInvestmentPayout(investment);
+    } else if (kind === 'investment-transfer-decide') {
+      const transfer = findInvestmentTransfer(id);
+      if (transfer) decideInvestmentTransfer(transfer, action.dataset.decision);
+    } else if (kind === 'new-plan') {
+      openPlanModal(null);
+    } else if (kind === 'edit-plan') {
+      const plan = findInvestmentPlan(id);
+      if (plan) openPlanModal(plan);
+    } else if (kind === 'toggle-plan') {
+      const plan = findInvestmentPlan(id);
+      if (plan) toggleInvestmentPlan(plan);
+    } else if (kind === 'delete-plan') {
+      const plan = findInvestmentPlan(id);
+      if (plan) deleteInvestmentPlan(plan);
     } else if (kind === 'reply-ticket') {
       const ticket = findTicket(id);
       if (ticket) replyTicket(ticket);
     } else if (kind === 'close-ticket') {
       const ticket = findTicket(id);
       if (ticket) closeTicket(ticket);
+    } else if (kind === 'manage-macros') {
+      openMacrosModal();
+    } else if (kind === 'macro-edit') {
+      const macro = state.supportMacros.find((m) => String(m.id) === String(id));
+      if (macro) renderMacrosModal(macro);
+    } else if (kind === 'macro-delete') {
+      const macro = state.supportMacros.find((m) => String(m.id) === String(id));
+      if (macro) deleteMacro(macro);
+    } else if (kind === 'clear-ticket-attachment') {
+      state.ticketAttachment = null;
+      renderTicketAttachmentPreview();
+    } else if (kind === 'toggle-account-group') {
+      const key = String(action.dataset.userId);
+      if (state.expandedCustomers.has(key)) state.expandedCustomers.delete(key);
+      else state.expandedCustomers.add(key);
+      renderAccounts();
+    } else if (kind === 'autofill-account') {
+      const account = findAccount(id);
+      if (account) autoFillForm(account);
     } else if (kind === 'new-account') {
       accountForm(null);
     } else if (kind === 'new-card') {
@@ -2163,7 +3509,14 @@
     else if (kind === 'money-request-decide') submitMoneyRequestDecision(form);
     else if (kind === 'card-request-decide') submitCardRequestDecision(form);
     else if (kind === 'loan-decide') submitLoanDecision(form);
+    else if (kind === 'investment-decide') submitInvestmentDecision(form);
+    else if (kind === 'investment-plan') submitInvestmentPlan(form);
+    else if (kind === 'funding-details') submitFundingDetails(form);
+    else if (kind === 'autofill') submitAutoFill(form);
     else if (kind === 'ticket') submitTicket(form);
+    else if (kind === 'macro') submitMacro(form);
+    else if (kind === 'recovery') submitRecovery(form);
+    else if (kind === 'faq') submitFaq(form);
   });
 
   document.addEventListener('keydown', (event) => {
@@ -2200,6 +3553,15 @@
   bindSearch(els.txnSearch, loadTransactions);
   els.accountStatus.addEventListener('change', () => loadAccounts().catch((err) => toast(err.message, true)));
   els.txnStatus.addEventListener('change', () => loadTransactions().catch((err) => toast(err.message, true)));
+  if (els.supportCategoryFilter) {
+    els.supportCategoryFilter.addEventListener('change', () => {
+      state.supportListSig = '';
+      renderSupport();
+    });
+  }
+  if (els.faqCategoryFilter) {
+    els.faqCategoryFilter.addEventListener('change', renderFaqs);
+  }
 
   window.addEventListener('hashchange', () => {
     const name = window.location.hash.replace('#', '');
@@ -2215,6 +3577,21 @@
     if (now - ticketTypingAt < 1500) return;
     ticketTypingAt = now;
     api(`/api/admin/support/${state.openTicketId}/typing`, { method: 'POST' }).catch(() => {});
+  });
+
+  els.modalBody.addEventListener('change', (event) => {
+    const target = event.target;
+    if (target.id === 'ticketAttachment' && target.files && target.files[0]) {
+      setTicketAttachment(target.files[0]);
+      target.value = '';
+    } else if (target.id === 'ticketMacroPick') {
+      const macro = state.supportMacros.find((m) => String(m.id) === String(target.value));
+      const area = els.modalBody.querySelector('textarea[name="reply"]');
+      if (macro && area) {
+        area.value = macro.body;
+        area.focus({ preventScroll: true });
+      }
+    }
   });
 
   window.setInterval(() => {

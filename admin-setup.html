@@ -3,9 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#071a33">
+  <meta name="theme-color" content="#F8F6F0">
+  <meta name="color-scheme" content="light dark">
   <title>Set up the back office · Futurebank</title>
+  <script src="/theme.js"></script>
   <link rel="stylesheet" href="/auth.css">
+  <link rel="stylesheet" href="/editorial.css">
   <script src="/i18n.js" defer></script>
   <script src="/setup.js" defer></script>
 </head>
@@ -31,49 +34,69 @@
     </symbol>
   </svg>
 
-  <main class="auth-shell">
+  <main class="auth-shell auth-shell--setup">
     <header class="auth-brand">
       <span class="auth-brand__mark" aria-hidden="true"><svg class="icon"><use href="#i-mark"/></svg></span>
       <span class="auth-brand__name">Futurebank</span>
     </header>
 
-    <section class="auth-card signup-card">
-      <p class="auth-eyebrow">Back office</p>
-      <h1>Create the administrator</h1>
-      <p class="auth-sub">This one-time step sets up the Futurebank back office. Use your own email and a password you control.</p>
+    <section class="auth-card signup-card" id="setupCard">
+      <div id="setupBlock">
+        <p class="auth-eyebrow">Back office</p>
+        <h1>Create the administrator</h1>
+        <p class="auth-sub">This one-time step sets up the Futurebank back office. Use your own email and a password you control. You will get 8 single-use recovery codes next.</p>
 
-      <form class="auth-form signup-form" id="setupForm" novalidate>
-        <label class="auth-field">
-          <span>Full name</span>
-          <input name="name" autocomplete="name" placeholder="Your name" required>
-        </label>
-        <label class="auth-field">
-          <span>Work email</span>
-          <input name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
-        </label>
-        <label class="auth-field">
-          <span>Mobile number <em class="auth-optional">optional</em></span>
-          <input name="phone" type="tel" autocomplete="tel" placeholder="(555) 010-0000">
-        </label>
-        <label class="auth-field">
-          <span>Password</span>
-          <span class="auth-password">
-            <input name="password" type="password" autocomplete="new-password" placeholder="Create a password" required>
-            <button type="button" class="auth-reveal" id="setupReveal" aria-label="Show password">
-              <svg class="icon"><use id="setupRevealIcon" href="#i-eye"/></svg>
-            </button>
-          </span>
-        </label>
-        <p class="auth-hint">8 or more characters, with upper and lower case letters and a number.</p>
-        <label class="auth-field">
-          <span>Confirm password</span>
-          <input name="confirm" type="password" autocomplete="new-password" placeholder="Re-enter your password" required>
-        </label>
-        <p class="auth-error" id="setupError" role="alert" hidden></p>
-        <button class="auth-submit" type="submit" id="setupBtn">Create administrator</button>
-      </form>
+        <form class="auth-form signup-form" id="setupForm" novalidate>
+          <label class="auth-field">
+            <span>Full name</span>
+            <input name="name" autocomplete="name" placeholder="Your name" required>
+          </label>
+          <label class="auth-field">
+            <span>Work email</span>
+            <input name="email" type="email" autocomplete="email" placeholder="you@example.com" required>
+          </label>
+          <label class="auth-field">
+            <span>Mobile number <em class="auth-optional">optional</em></span>
+            <input name="phone" type="tel" autocomplete="tel" placeholder="(555) 010-0000">
+          </label>
+          <label class="auth-field">
+            <span>Password</span>
+            <span class="auth-password">
+              <input name="password" type="password" autocomplete="new-password" placeholder="Create a password" required>
+              <button type="button" class="auth-reveal" id="setupReveal" aria-label="Show password">
+                <svg class="icon"><use id="setupRevealIcon" href="#i-eye"/></svg>
+              </button>
+            </span>
+          </label>
+          <p class="auth-hint">8 or more characters, with upper and lower case letters and a number.</p>
+          <label class="auth-field">
+            <span>Confirm password</span>
+            <input name="confirm" type="password" autocomplete="new-password" placeholder="Re-enter your password" required>
+          </label>
+          <p class="auth-error" id="setupError" role="alert" hidden></p>
+          <button class="auth-submit" type="submit" id="setupBtn">Create administrator</button>
+        </form>
 
-      <p class="auth-signup">Already have a back-office login? <a href="/admin/login">Sign in</a></p>
+        <p class="auth-signup">Already have a back-office login? <a href="/admin/login">Sign in</a></p>
+      </div>
+
+      <div id="recoveryBlock" hidden>
+        <p class="auth-eyebrow">Admin recovery</p>
+        <h1>Save your recovery codes</h1>
+        <p class="auth-sub">These 8 single-use codes are shown once. Keep them somewhere safe: each code can reset your admin password one time if you ever forget it.</p>
+        <ul class="recovery-codes" id="recoveryCodes" aria-label="Admin recovery codes"></ul>
+        <div class="auth-recover-actions">
+          <button class="auth-btn-soft" type="button" id="copyCodesBtn">Copy codes</button>
+          <button class="auth-btn-soft" type="button" id="downloadCodesBtn">Download .txt</button>
+        </div>
+        <p class="auth-success" id="recoveryNotice" role="status" hidden></p>
+        <label class="auth-check">
+          <input type="checkbox" id="savedCodesCheck">
+          <span>I have saved these codes somewhere safe</span>
+        </label>
+        <button class="auth-submit" type="button" id="continueBtn" disabled>Continue to admin</button>
+        <p class="auth-hint" style="margin-top:12px;text-align:center">You can generate a fresh set later from Admin → Security.</p>
+      </div>
     </section>
 
     <footer class="auth-foot">
