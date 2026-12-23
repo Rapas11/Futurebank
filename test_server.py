@@ -238,9 +238,9 @@ class ServerTests(unittest.TestCase):
             homepage = response.read().decode("utf-8")
         self.assertIn("Futurebank", homepage)
         self.assertIn("Open an account", homepage)
-        self.assertIn("/home.css", homepage)
-        self.assertIn('src="/theme.js"', homepage)
-        self.assertIn('href="/editorial.css"', homepage)
+        self.assertIn('href="home.css"', homepage)
+        self.assertIn('src="theme.js"', homepage)
+        self.assertIn('href="editorial.css"', homepage)
         self.assertIn('name="color-scheme" content="light dark"', homepage)
 
         with urllib.request.build_opener(NoRedirect()).open(self.base + "/theme.js") as response:
